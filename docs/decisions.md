@@ -27,6 +27,7 @@ change the bead and rerun the script. How decisions are made and recorded:
 | dk-fvoj | A change to the log's lines raises the version each line carries, and every older line is still read | server, state |
 | dk-pjds | Work reaches main by rebase and fast-forward, and a branch with a merge commit is refused | docket, harness |
 | dk-ttob | JSON is read and written by encoding/json/v2's standard behaviour, and old v1 data is translated as it is read | harness, server, state |
+| dk-qk3n | A change to the log's lines raises the version each line carries, and older lines are still read as docket wrote them | server, state |
 
 ## Accepted
 
@@ -578,60 +579,6 @@ start, recreates the server's state, and `page.json` recreates the page.
 Supersedes dk-6bb. What changed is that no log file is deleted, nor the copies of the state files beside them; the rest is dk-6bb's text. The owner said yes to stop deleting, and approved this text, on 2026-12-28 in a bjornstack session.
 Changed by the owner on 2026-12-29 (docket thread c1695): a line carries v, and the rule on older lines is dk-fvoj, which replaced dk-2c9. The code writes no v until the epic that moves the old words has landed.
 
-### dk-fvoj: A change to the log's lines raises the version each line carries, and every older line is still read
-
-Areas: server, state
-
-\## Context
-
-The log is docket's record and is replayed on start (dk-4k0k). Under dk-2c9 a
-change to the data of a kind of line gave the new lines a `format` field in that
-data. Each kind grew values of its own, eight for asks.posted, and nothing told
-which names a line uses. Moving the log's old words (card, batch, epic, window)
-to today's (thread, prompt, bead, tab) needs that, as `tab` means the tab label
-in old lines and the tab in new ones. The owner asked: "why isn't v together
-with the name of the data event to figure out how to handle it?"
-
-\## Decision
-
-Each log line carries `v`, the version of how the log's lines are written: the
-names of the actions, and the names and meaning of the fields in their data. It
-is one number for the whole log. The action and `v` together say how to read a
-line; nothing in its data does. A line without `v` is of version 1, and its data
-can have a `format` field, which later versions do not use.
-
-A change to any of this raises `v`. An optional part of a line is a field that
-is there or not.
-
-The server goes on reading every older line, without rewriting it. It turns the
-line into the newest version as it is read, one version at a time, before
-anything else in the server sees it.
-
-A line whose version the server does not know makes it refuse to start, naming
-the line, rather than skip it. So does a line of version 1 with a format it does
-not know. Each story that raises the version has a scenario where the server
-starts on a log holding both older and new lines.
-
-\## Rationale
-
-A restart after an update must not lose history or fail to start. One version is
-one thing to look at, and the code that knows old forms stands in one place.
-
-\## Alternatives Considered
-
-\- **A format in each kind of line's data (dk-2c9):** each kind grew values of its
-  own, eight for asks.posted, and most only repeated which fields are there.
-\- **Both a format and a version:** two marks for one question.
-\- **Telling the version from the fields:** `tab` means the tab label in old lines
-  and the tab in new ones.
-\- **Rewriting old lines on an update:** a failed update could lose what the log
-  holds.
-
-#### How it was decided
-
-Replaces dk-2c9. Decided by the owner on 2026-12-29 on docket threads c1694 (the text) and c1695: 'v covers the action+data and when either change it get sa new version. and then in code it's responsible for knowing how to transform the old ones to the new equivalents.' The code still writes version 1, with formats, until the epic that moves the old words has landed; until then a change to a kind of line gives it a new format value, as the code does today.
-2026-12-31: dk-ttob's change is made in dk-ifu0 (dk-ifu0.1), before the epic that moves the old words. It raises v to 2: lines of version 2 keep today's actions and field names and have no format. This ends the note that docket writes version 1 with formats until that epic has landed; the new words are version 3 (dk-q0cp, dk-13jp).
-
 ### dk-pjds: Work reaches main by rebase and fast-forward, and a branch with a merge commit is refused
 
 Areas: docket, harness
@@ -673,6 +620,8 @@ JSON is read and written by encoding/json/v2's standard behaviour, and old v1 da
 
 An option stays only where something other than v1's habit needs it: bytes that are not UTF-8 in what other programs and pages hand docket are taken as U+FFFD (a name twice is refused), the state files have their names in a fixed order, and a value put in the page's script tag has its HTML characters escaped.
 
+Translation is written only for old data that docket really holds. An old line, state file or page with a name twice or bytes that are not UTF-8 is refused: none exists (the owner, docket cards c2072 and c2097).
+
 \## Rationale
 
 The code then has one behaviour, the new one. Old data is handled where it is read, and is not a reason to go on writing the old way.
@@ -686,6 +635,64 @@ The code then has one behaviour, the new one. Old data is handled where it is re
 #### How it was decided
 
 Decided by the owner, 2026-12-31: in chat, then docket card c2050 (record it: yes). Bounds on options: docket cards c2048 and c2047.
+
+### dk-qk3n: A change to the log's lines raises the version each line carries, and older lines are still read as docket wrote them
+
+Areas: server, state
+
+\## Context
+
+Replaces dk-fvoj. A survey of all real data on 2026-12-31 found no line with a
+name twice, bytes that are not UTF-8, or a format the server would have to
+refuse, and docket cannot write them after dk-ifu0.
+
+The log is docket's record and is replayed on start (dk-4k0k). Under dk-2c9 a
+change to the data of a kind of line gave the new lines a `format` field in that
+data. Each kind grew values of its own, eight for asks.posted, and nothing told
+which names a line uses. Moving the log's old words (card, batch, epic, window)
+to today's (thread, prompt, bead, tab) needs that, as `tab` means the tab label
+in old lines and the tab in new ones. The owner asked: "why isn't v together
+with the name of the data event to figure out how to handle it?"
+
+\## Decision
+
+Each log line carries `v`, the version of how the log's lines are written: the
+names of the actions, and the names and meaning of the fields in their data. It
+is one number for the whole log. The action and `v` together say how to read a
+line; nothing in its data does. A line without `v` is of version 1, and its data
+can have a `format` field, which later versions do not use.
+
+A change to any of this raises `v`. An optional part of a line is a field that
+is there or not.
+
+The server goes on reading older lines as docket wrote them, without rewriting it. It turns the
+line into the newest version as it is read, one version at a time, before
+anything else in the server sees it.
+
+A line whose version the server does not know makes it refuse to start, naming
+the line, rather than skip it. So does a line with a name twice or bytes that
+are not UTF-8. The format of a line of version 1 is ignored where the server has
+no use for it. Each story that raises the version has a scenario where the
+server starts on a log holding both older and new lines.
+
+\## Rationale
+
+A restart after an update must not lose history or fail to start. One version is
+one thing to look at, and the code that knows old forms stands in one place.
+
+\## Alternatives Considered
+
+\- **A format in each kind of line's data (dk-2c9):** each kind grew values of its
+  own, eight for asks.posted, and most only repeated which fields are there.
+\- **Both a format and a version:** two marks for one question.
+\- **Telling the version from the fields:** `tab` means the tab label in old lines
+  and the tab in new ones.
+\- **Rewriting old lines on an update:** a failed update could lose what the log
+  holds.
+
+#### How it was decided
+
+Decided by the owner on 2026-12-31, docket cards c2072 (remove the old-data handling the real data never needs) and c2096 (replace dk-fvoj with a corrected decision). The new words are version 3 (dk-q0cp, dk-13jp).
 
 ## To decide
 
@@ -988,3 +995,59 @@ on 2026-12-26 (card c1070), in a folder `projection` that is built again
 when it is missing (card c1073). Kept from earlier rulings: the cut-off exception
 (c944), every project folder (c1003, dk-sje), resend ids for one more file
 (c884).
+
+### dk-fvoj: A change to the log's lines raises the version each line carries, and every older line is still read
+
+Areas: server, state  
+Closed: accepted  
+Superseded by: dk-qk3n
+
+\## Context
+
+The log is docket's record and is replayed on start (dk-4k0k). Under dk-2c9 a
+change to the data of a kind of line gave the new lines a `format` field in that
+data. Each kind grew values of its own, eight for asks.posted, and nothing told
+which names a line uses. Moving the log's old words (card, batch, epic, window)
+to today's (thread, prompt, bead, tab) needs that, as `tab` means the tab label
+in old lines and the tab in new ones. The owner asked: "why isn't v together
+with the name of the data event to figure out how to handle it?"
+
+\## Decision
+
+Each log line carries `v`, the version of how the log's lines are written: the
+names of the actions, and the names and meaning of the fields in their data. It
+is one number for the whole log. The action and `v` together say how to read a
+line; nothing in its data does. A line without `v` is of version 1, and its data
+can have a `format` field, which later versions do not use.
+
+A change to any of this raises `v`. An optional part of a line is a field that
+is there or not.
+
+The server goes on reading every older line, without rewriting it. It turns the
+line into the newest version as it is read, one version at a time, before
+anything else in the server sees it.
+
+A line whose version the server does not know makes it refuse to start, naming
+the line, rather than skip it. So does a line of version 1 with a format it does
+not know. Each story that raises the version has a scenario where the server
+starts on a log holding both older and new lines.
+
+\## Rationale
+
+A restart after an update must not lose history or fail to start. One version is
+one thing to look at, and the code that knows old forms stands in one place.
+
+\## Alternatives Considered
+
+\- **A format in each kind of line's data (dk-2c9):** each kind grew values of its
+  own, eight for asks.posted, and most only repeated which fields are there.
+\- **Both a format and a version:** two marks for one question.
+\- **Telling the version from the fields:** `tab` means the tab label in old lines
+  and the tab in new ones.
+\- **Rewriting old lines on an update:** a failed update could lose what the log
+  holds.
+
+#### How it was decided
+
+Replaces dk-2c9. Decided by the owner on 2026-12-29 on docket threads c1694 (the text) and c1695: 'v covers the action+data and when either change it get sa new version. and then in code it's responsible for knowing how to transform the old ones to the new equivalents.' The code still writes version 1, with formats, until the epic that moves the old words has landed; until then a change to a kind of line gives it a new format value, as the code does today.
+2026-12-31: dk-ttob's change is made in dk-ifu0 (dk-ifu0.1), before the epic that moves the old words. It raises v to 2: lines of version 2 keep today's actions and field names and have no format. This ends the note that docket writes version 1 with formats until that epic has landed; the new words are version 3 (dk-q0cp, dk-13jp).

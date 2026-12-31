@@ -123,7 +123,7 @@ const LAND_SPEC = {
 const FEED_SPEC = {
   name: 'feed',
   description:
-    "Puts one entry on the owner's feed: only what they have not seen in an ask and might want changed, such as a call you took without them on what the work does, covers, keeps or loses, or a result that differs from what they agreed to. Work that landed as agreed gets no entry, nor does a detail such as 20 px over 18 px. A call on how something looks, is placed or opens on the screen gets none either, however large: the feed shows no images. What they must answer is an ask. Call it once, after the landing. title: the choice or difference, in one line. text: for each, in a sentence or two: what you chose, over what, why, and what they will notice. Leave out commits, checks, reviews and cleanup.",
+    "Puts one entry on the owner's feed: only what they have not seen in an ask and might want changed, such as a call you took without them on what the work does, covers, keeps or loses, or a result that differs from what they agreed to. When you land, also what only they can do, such as a restart, in an entry of its own. Work that landed as agreed gets no entry, nor does a detail such as 20 px over 18 px. A call on how something looks, is placed or opens on the screen gets none either, however large: the feed shows no images. What they must answer is an ask. Call it once, after the landing. title: the choice or difference, in one line. text: for each, in a sentence or two: what you chose, over what, why, and what they will notice. Leave out commits, checks, reviews and cleanup.",
   inputSchema: {
     type: 'object',
     properties: { title: text, text },

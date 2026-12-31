@@ -20,8 +20,9 @@ const (
 )
 
 // handOffRules ends each request for a hand-off, after the file's path.
-const handOffRules = " with the Write tool: what is left of your task, or the single line " + nothingToHand +
-	" when nothing is left; make its last line exactly: " + handOffEnd
+const handOffRules = " with the Write tool: only work the next session can start on without me, or the single line " + nothingToHand +
+	" when there is none. Before that, keep any notes worth having where the project keeps its work, " +
+	"and put what only I can do on my feed. Make the file's last line exactly: " + handOffEnd
 
 // HandOffPath is the file a session is told to write its hand-off in.
 func HandOffPath(logDir, session string) string {

@@ -46,7 +46,7 @@ var (
 
 func askAgainMessage(logDir, session string) string {
 	return "Write your hand-off to " + logDir + "/handovers/" + session +
-		".md with the Write tool: what is left of your task, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
+		".md with the Write tool: only work the next session can start on without me, or the single line NOTHING TO HAND OVER when there is none. Before that, keep any notes worth having where the project keeps its work, and put what only I can do on my feed. Make the file's last line exactly: END OF HANDOVER"
 }
 
 func closeArgs(window string) []string {

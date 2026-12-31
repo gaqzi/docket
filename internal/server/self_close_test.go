@@ -56,6 +56,14 @@ func oldLandMessage(logDir, session string) string {
 		".md with the Write tool: what the next session should do, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
 }
 
+// landMessageBeforeSuccessorRule is the land message as docket worded it before
+// dk-4e32.
+func landMessageBeforeSuccessorRule(logDir, session string) string {
+	return "land the plane. This approves only the landings and pushes I have said yes to, and their cleanup; " +
+		"a yes to landing on main covers its push unless I said no. When the landing is finished, write your hand-off to " + logDir + "/handovers/" + session +
+		".md with the Write tool: what is left of your task, or the single line NOTHING TO HAND OVER when nothing is left; make its last line exactly: END OF HANDOVER"
+}
+
 // docketCloseLine is the line of a close docket made on its own.
 func docketCloseLine(session, window string) loggedLine {
 	return loggedLine{session, "session.closed", map[string]any{"window": window}}
@@ -162,6 +170,7 @@ func TestServer_dockets_own_messages_do_not_keep_the_tab_open(t *testing.T) {
 		{"the land message", func(logDir string) string { return landMessage(logDir, "claude-1") }},
 		{"the request for the hand-off", func(logDir string) string { return askAgainMessage(logDir, "claude-1") }},
 		{"the land message as worded before dk-5lb.134", func(logDir string) string { return oldLandMessage(logDir, "claude-1") }},
+		{"the land message as worded before dk-4e32", func(logDir string) string { return landMessageBeforeSuccessorRule(logDir, "claude-1") }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

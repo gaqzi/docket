@@ -13,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"docket/internal/log"
 )
 
 // connection is what a report's page.json tells of the page's connection: its
@@ -73,10 +75,6 @@ const (
 	maxEntries = 20
 )
 
-// pageText takes a page.json with a byte that is not UTF-8, or half a
-// character, as a page can send one, and reads U+FFFD in its place.
-var pageText = jsontext.AllowInvalidUTF8(true)
-
 // The fixed words of a record, each with what the listing says for it.
 var (
 	howWords = map[string]string{
@@ -117,8 +115,14 @@ func readConnection(folder, id string) connection {
 // is not in the record's shape all through, or is longer than the page writes,
 // is unreadable.
 func parseConnection(page []byte) connection {
+	// A page stored by an older docket may hold a name twice, half a character
+	// or a byte that is not UTF-8, and is read as the server reads it.
+	page, err := log.Clean(page)
+	if err != nil {
+		return connection{unreadable: true}
+	}
 	var members map[string]jsontext.Value
-	if err := json.Unmarshal(page, &members, pageText); err != nil {
+	if err := json.Unmarshal(page, &members); err != nil {
 		return connection{unreadable: true}
 	}
 	raw, ok := members["connection"]
@@ -126,7 +130,7 @@ func parseConnection(page []byte) connection {
 		return connection{}
 	}
 	var rawLoads []jsontext.Value
-	if err := json.Unmarshal(raw, &rawLoads, pageText); err != nil || len(rawLoads) > maxLoads {
+	if err := json.Unmarshal(raw, &rawLoads); err != nil || len(rawLoads) > maxLoads {
 		return connection{unreadable: true}
 	}
 	loads := make([]load, len(rawLoads))
@@ -142,7 +146,7 @@ func parseConnection(page []byte) connection {
 // compared by case, with null only as the time of an answer.
 func decodeShape(raw jsontext.Value, into any, keys ...string) bool {
 	var members map[string]jsontext.Value
-	if err := json.Unmarshal(raw, &members, pageText); err != nil || len(members) != len(keys) {
+	if err := json.Unmarshal(raw, &members); err != nil || len(members) != len(keys) {
 		return false
 	}
 	for _, key := range keys {
@@ -151,7 +155,7 @@ func decodeShape(raw jsontext.Value, into any, keys ...string) bool {
 			return false
 		}
 	}
-	return json.Unmarshal(raw, into, pageText) == nil
+	return json.Unmarshal(raw, into) == nil
 }
 
 func parseLoad(raw jsontext.Value) (load, bool) {
@@ -179,7 +183,7 @@ func parseLoad(raw jsontext.Value) (load, bool) {
 // parseEntry takes an entry, an object of one member named for its kind.
 func parseEntry(raw jsontext.Value) (loadEntry, bool) {
 	var members map[string]jsontext.Value
-	if err := json.Unmarshal(raw, &members, pageText); err != nil || len(members) != 1 {
+	if err := json.Unmarshal(raw, &members); err != nil || len(members) != 1 {
 		return loadEntry{}, false
 	}
 	kind := slices.Collect(maps.Keys(members))[0]
@@ -192,7 +196,7 @@ func parseEntry(raw jsontext.Value) (loadEntry, bool) {
 		return loadEntry{}, false
 	}
 	e := loadEntry{kind: kind}
-	return e, json.Unmarshal(value, &e.atMillis, pageText) == nil
+	return e, json.Unmarshal(value, &e.atMillis) == nil
 }
 
 func parseRun(raw jsontext.Value) (failedRun, bool) {

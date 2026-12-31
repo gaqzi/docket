@@ -11,12 +11,11 @@ import (
 
 // tree renders text through richtext.Markdown and decodes the JSON, so a
 // test compares the tree contract and not Go field names. A bullet list's
-// "start" is not part of the contract and is dropped. A list that was never set
-// is null here, so that a case can tell it from an empty one.
+// "start" is not part of the contract and is dropped.
 func tree(t *testing.T, text string) any {
 	t.Helper()
 
-	raw, err := json.Marshal(richtext.Markdown(text), json.FormatNilSliceAsNull(true))
+	raw, err := json.Marshal(richtext.Markdown(text))
 	require.NoError(t, err, "expected the blocks of %q to marshal", text)
 	var got any
 	require.NoError(t, json.Unmarshal(raw, &got), "expected to decode %s", raw)
@@ -308,9 +307,9 @@ func TestMarkdown_CodeBlocks(t *testing.T) {
 			want: `[{"kind":"code","language":"klingon","tokens":[{"class":"","text":"qapla'"}]}]`,
 		},
 		{
-			name: "an empty go block has null for its tokens",
+			name: "an empty go block has no tokens",
 			text: "```go\n```",
-			want: `[{"kind":"code","language":"go","tokens":null}]`,
+			want: `[{"kind":"code","language":"go","tokens":[]}]`,
 		},
 	}
 

@@ -368,7 +368,7 @@ func TestServer_sessions_and_cards_docket_cannot_decode_are_stored_as_sent_besid
 	require.Equal(t, decodeMap(t, want), e.storedPage("r1"), "expected page.json with docket's c1 and every other session and card as sent")
 }
 
-func TestServer_a_page_with_a_character_cut_in_two_is_filed_and_served_with_it_as_sent(t *testing.T) {
+func TestServer_a_page_with_a_character_cut_in_two_is_filed_with_U_FFFD_in_its_place(t *testing.T) {
 	t.Parallel()
 	e := withPortAsked(t)
 	board := func(card string) string { return boardOf(1, card, `{"id":"c99","question":"cut \ud83d"}`) }
@@ -379,8 +379,43 @@ func TestServer_a_page_with_a_character_cut_in_two_is_filed_and_served_with_it_a
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	stored := e.readFile(filepath.Join(e.reports, "r1", "page.json"))
-	require.Contains(t, stored, `"question":"cut \ud83d"`, "expected page.json to hold the cut text as sent")
-	want := `{"model":{"page":"p1","board":` + board(shopCard("c1", "Which port?", "open", "")) + `},"restoreFrom":"model","messages":[],"scroll":{"x":0,"y":0}}`
-	require.Equal(t, decodeMap(t, want), decodeMap(t, stored), "expected page.json with docket's c1 where the page named it")
-	require.Contains(t, served.body, `"question":"cut \ud83d"`, "expected the served report to hold the cut text as sent")
+	require.Contains(t, stored, "\"question\":\"cut \ufffd\"", "expected page.json to hold U+FFFD for the half character")
+	require.Contains(t, served.body, "\"question\":\"cut \ufffd\"", "expected the served report to hold it too")
+}
+
+func TestServer_writes_the_texts_of_a_page_in_their_standard_form(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, sent, stored string
+	}{
+		{"a less-than, a greater-than and an ampersand", `a <b> & c`, `a <b> & c`},
+		{"their escapes", `a \u003cb\u003e \u0026 c`, `a <b> & c`},
+		{"an escape of a letter", `\u0041`, `A`},
+		{"a byte that is not UTF-8", "a\xff", "a\ufffd"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := fresh(t)
+
+			got := e.fileReport(text("look"), page(`{"model":{"text":"`+tt.sent+`"},"messages":["`+tt.sent+`"],"scroll":{}}`))
+
+			e.requireJSON(`{"id":"r1"}`, got, 200)
+			require.Equal(t, `{"model":{"text":"`+tt.stored+`"},"messages":["`+tt.stored+`"],"scroll":{}}`,
+				e.readFile(filepath.Join(e.reports, "r1", "page.json")), "expected page.json in the standard form")
+		})
+	}
+}
+
+func TestServer_the_card_docket_puts_back_writes_an_empty_list_as_one(t *testing.T) {
+	t.Parallel()
+	e := fresh(t)
+	e.postCall(okCall(okAsk("Which port?").with(func(a *ask) { a.Why = "```go\n```" })))
+	sent := modelPage(t, e.getBoard("", "").etag, boardOf(1, `{"cardRef":"c1","status":"open","answer":""}`), "")
+
+	got := e.fileReport(text("look"), page(sent))
+
+	e.requireJSON(`{"id":"r1"}`, got, 200)
+	stored := e.readFile(filepath.Join(e.reports, "r1", "page.json"))
+	require.Contains(t, stored, `"whyDoc":[{"kind":"code","language":"go","tokens":[]}]`, "expected the empty list of the block as one")
 }

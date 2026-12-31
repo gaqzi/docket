@@ -41,3 +41,12 @@ func TestRun_tells_the_connection_of_a_page_with_characters_cut_in_two(t *testin
 
 	require.Equal(t, "connection: no failed check in the last page load\n", got, "expected the connection told")
 }
+
+func TestRun_tells_the_connection_of_a_page_stored_with_a_name_twice(t *testing.T) {
+	load := `{"page":"p","at":0,"how":"navigate","served":"worker","answered":0,"entries":[]}`
+	page := `{"model":{"tab":"a","tab":"b"},"connection":[` + load + `]}`
+
+	got := connectionListed(t, page)
+
+	require.Equal(t, "connection: no failed check in the last page load\n", got, "expected the connection told")
+}

@@ -86,6 +86,10 @@ func Clean(value jsontext.Value) (jsontext.Value, error) {
 	if len(value) == 0 || value.IsValid() {
 		return value, nil
 	}
+	// The rewrite reads one value and would drop what stands after it.
+	if !value.IsValid(Old) {
+		return nil, errors.New("not one JSON value")
+	}
 	var out bytes.Buffer
 	if err := clean(jsontext.NewEncoder(&out), value); err != nil {
 		return nil, err

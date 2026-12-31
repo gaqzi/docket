@@ -93,3 +93,16 @@ func TestReadLine_refuses_a_line_it_does_not_take(t *testing.T) {
 		})
 	}
 }
+
+func TestClean_refuses_what_is_not_one_JSON_value(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{`{"a":1} x`, `{"a":1}{}`, `{"a":"` + "\xff" + `"}]`} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := log.Clean(jsontext.Value(value))
+
+			require.Error(t, err, "expected it refused")
+		})
+	}
+}

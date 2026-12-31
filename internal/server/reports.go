@@ -74,18 +74,9 @@ type upload struct {
 	staging    string
 }
 
-// pageReading and pageWriting read and write a page, and a part of one, so that
-// it is kept as the page sent it: the text of a string stands as it is, half of a
-// character included, and a null stays null.
-var (
-	pageReading = jsontext.AllowInvalidUTF8(true)
-	pageWriting = json.JoinOptions(pageReading,
-		json.FormatNilMapAsNull(true), json.FormatNilSliceAsNull(true), jsontext.PreserveRawStrings(true))
-)
-
-// storedNames lets a name stand twice in a report already stored. Docket refuses
-// such a page now, and served one it stored before.
-var storedNames = jsontext.AllowDuplicateNames(true)
+// pageText takes a page, or a part of one, that holds a byte that is not UTF-8,
+// or half a character, as a page can send one; it is kept as U+FFFD.
+var pageText = jsontext.AllowInvalidUTF8(true)
 
 type pageParts struct {
 	Model    jsontext.Value `json:"model"`
@@ -207,7 +198,7 @@ func (s *server) moveAsideOrphan(folder, id string) error {
 
 // storePage writes the page as page.json in the folder.
 func storePage(folder string, page pageParts) error {
-	pageJSON, err := json.Marshal(page, pageWriting)
+	pageJSON, err := json.Marshal(page, pageText)
 	if err != nil {
 		return &request.PublicError{Text: "cannot encode the page of the report", Cause: err}
 	}
@@ -282,7 +273,7 @@ func (s *server) readUpload(r *http.Request) (up upload, err error) {
 		return upload{}, refused("%s", v)
 	}
 	var page pageParts
-	if err := json.Unmarshal(pageRaw, &page, pageReading); err != nil {
+	if err := json.Unmarshal(pageRaw, &page, pageText); err != nil {
 		return upload{}, refused("page is not valid: %v", err)
 	}
 	if v := page.violation(); v != "" {
@@ -347,17 +338,31 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if d.Page != logline.PageFolder {
-		request.Answer(w, http.StatusOK, data, pageWriting, storedNames)
+		request.Answer(w, http.StatusOK, data)
 		return
 	}
-	raw, err := os.ReadFile(filepath.Join(s.reportsDir, id, report.PageFile))
-	if err == nil {
-		var page map[string]jsontext.Value
-		if err = json.Unmarshal(raw, &page, pageReading, storedNames); err == nil {
-			maps.Copy(line, page)
-			request.Answer(w, http.StatusOK, line, pageWriting, storedNames)
-			return
-		}
+	page, err := readStoredPage(filepath.Join(s.reportsDir, id, report.PageFile))
+	if err != nil {
+		s.failures.Write(w, &request.PublicError{Text: "cannot read the page of report " + id, Cause: err})
+		return
 	}
-	s.failures.Write(w, &request.PublicError{Text: "cannot read the page of report " + id, Cause: err})
+	maps.Copy(line, page)
+	request.Answer(w, http.StatusOK, line)
+}
+
+// readStoredPage reads a stored page.json. One stored before docket refused a
+// name twice may hold one, and is read with the last.
+func readStoredPage(path string) (map[string]jsontext.Value, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	if raw, err = log.Clean(raw); err != nil {
+		return nil, err
+	}
+	var page map[string]jsontext.Value
+	if err := json.Unmarshal(raw, &page); err != nil {
+		return nil, err
+	}
+	return page, nil
 }

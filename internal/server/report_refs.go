@@ -64,12 +64,12 @@ func resolveModel(held *things.Things, raw jsontext.Value) (jsontext.Value, erro
 		}
 		model["board"] = resolved
 	}
-	return json.Marshal(model, pageWriting)
+	return json.Marshal(model, pageText)
 }
 
 func resolveMessages(held *things.Things, raw jsontext.Value) (jsontext.Value, error) {
 	var messages []jsontext.Value
-	if err := json.Unmarshal(raw, &messages, pageReading); err != nil {
+	if err := json.Unmarshal(raw, &messages, pageText); err != nil {
 		return nil, fmt.Errorf("cannot decode the messages: %w", err)
 	}
 	for i, sent := range messages {
@@ -79,7 +79,7 @@ func resolveMessages(held *things.Things, raw jsontext.Value) (jsontext.Value, e
 		}
 		messages[i] = resolved
 	}
-	return json.Marshal(messages, pageWriting)
+	return json.Marshal(messages, pageText)
 }
 
 func resolveMessage(held *things.Things, raw jsontext.Value) (jsontext.Value, error) {
@@ -97,46 +97,33 @@ func resolveMessage(held *things.Things, raw jsontext.Value) (jsontext.Value, er
 		return nil, err
 	}
 	message["board"] = resolved
-	return json.Marshal(message, pageWriting)
+	return json.Marshal(message, pageText)
 }
 
 // resolveBoard returns the board with its card references replaced. A board
 // that holds one must carry, as tag, an ETag of the log line held at its seq.
 func resolveBoard(held *things.Things, raw jsontext.Value, tag string) (jsontext.Value, error) {
 	var view jsonObject
-	var sessions []jsonObject
-	if !decodes(raw, &view) || !decodes(view["sessions"], &sessions) {
+	// shapes tells that each session is an object or null, and sent holds each
+	// as sent: one that docket puts nothing into is left so.
+	var shapes []jsonObject
+	var sent []jsontext.Value
+	if !decodes(raw, &view) || !decodes(view["sessions"], &shapes) || !decodes(view["sessions"], &sent) {
 		return raw, nil
 	}
 	named := false
-	for _, session := range sessions {
-		var threads []jsontext.Value
-		if !decodes(session["cards"], &threads) {
+	for i, session := range shapes {
+		cards, resolved, err := resolveCards(held, session["cards"])
+		if err != nil {
+			return nil, err
+		}
+		if !resolved {
 			continue
 		}
-		for i, sent := range threads {
-			var fields jsonObject
-			if !decodes(sent, &fields) {
-				continue
-			}
-			if _, isRef := fields["cardRef"]; !isRef {
-				continue
-			}
-			ref, err := decodeCardRef(sent, fields)
-			if err != nil {
-				return nil, err
-			}
-			thread, err := heldThread(held, ref)
-			if err != nil {
-				return nil, err
-			}
-			threads[i], named = thread, true
+		session["cards"], named = cards, true
+		if sent[i], err = json.Marshal(session, pageText); err != nil {
+			return nil, fmt.Errorf("cannot encode the session: %w", err)
 		}
-		encoded, err := json.Marshal(threads, pageWriting)
-		if err != nil {
-			return nil, fmt.Errorf("cannot encode the cards: %w", err)
-		}
-		session["cards"] = encoded
 	}
 	if !named {
 		return raw, nil
@@ -144,17 +131,53 @@ func resolveBoard(held *things.Things, raw jsontext.Value, tag string) (jsontext
 	if err := checkSameLog(held, view["seq"], tag); err != nil {
 		return nil, err
 	}
-	encoded, err := json.Marshal(sessions, pageWriting)
+	encoded, err := json.Marshal(sent, pageText)
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode the sessions: %w", err)
 	}
 	view["sessions"] = encoded
-	return json.Marshal(view, pageWriting)
+	return json.Marshal(view, pageText)
+}
+
+// resolveCards returns the cards with each card reference replaced, and whether
+// they held one.
+func resolveCards(held *things.Things, raw jsontext.Value) (jsontext.Value, bool, error) {
+	var threads []jsontext.Value
+	if !decodes(raw, &threads) {
+		return raw, false, nil
+	}
+	named := false
+	for i, sent := range threads {
+		var fields jsonObject
+		if !decodes(sent, &fields) {
+			continue
+		}
+		if _, isRef := fields["cardRef"]; !isRef {
+			continue
+		}
+		ref, err := decodeCardRef(sent, fields)
+		if err != nil {
+			return nil, false, err
+		}
+		thread, err := heldThread(held, ref)
+		if err != nil {
+			return nil, false, err
+		}
+		threads[i], named = thread, true
+	}
+	if !named {
+		return raw, false, nil
+	}
+	encoded, err := json.Marshal(threads, pageText)
+	if err != nil {
+		return nil, false, fmt.Errorf("cannot encode the cards: %w", err)
+	}
+	return encoded, true, nil
 }
 
 func checkSameLog(held *things.Things, rawSeq jsontext.Value, tag string) error {
 	var seq int
-	if err := json.Unmarshal(rawSeq, &seq, pageReading); err != nil {
+	if err := json.Unmarshal(rawSeq, &seq, pageText); err != nil {
 		return refused("page is not valid: board seq %q: %v", rawSeq, err)
 	}
 	if !strings.HasPrefix(tag, `"`+held.LineID(seq)) {
@@ -169,7 +192,7 @@ func checkSameLog(held *things.Things, rawSeq jsontext.Value, tag string) error 
 func decodeCardRef(sent jsontext.Value, fields jsonObject) (cardRef, error) {
 	var ref cardRef
 	known := []string{"open", "later", "answered", "sent", "withdrawn"}
-	if err := json.Unmarshal(sent, &ref, pageReading); err != nil {
+	if err := json.Unmarshal(sent, &ref, pageText); err != nil {
 		return cardRef{}, refused("page is not valid: cannot decode the reference to thread %s: %v", fields["cardRef"], err)
 	}
 	if ref.Ref == nil || !slices.Contains(known, ref.Status) {
@@ -190,7 +213,7 @@ func heldThread(held *things.Things, ref cardRef) (jsontext.Value, error) {
 	if ref.Follows != nil {
 		quoted = &ref.Follows.Answer
 	}
-	encoded, err := json.Marshal(thread.AsSeen(ref.Status, ref.Answer, quoted), pageWriting)
+	encoded, err := json.Marshal(thread.AsSeen(ref.Status, ref.Answer, quoted), pageText)
 	if err != nil {
 		return nil, fmt.Errorf("cannot encode card %s: %w", thread.ID, err)
 	}
@@ -208,5 +231,5 @@ func stringOf(raw jsontext.Value) string {
 
 // decodes reports whether raw decodes into the value into points at.
 func decodes(raw jsontext.Value, into any) bool {
-	return json.Unmarshal(raw, into, pageReading) == nil
+	return json.Unmarshal(raw, into, pageText) == nil
 }

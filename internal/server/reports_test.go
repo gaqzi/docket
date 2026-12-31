@@ -169,18 +169,16 @@ func TestServer_a_report_line_naming_the_folder_format_with_an_escaped_spelling_
 
 // A report stored before docket refused a name twice may hold one, which only
 // a hand-made upload could make.
-func TestServer_a_stored_report_with_a_name_twice_or_a_cut_character_is_served_as_stored(t *testing.T) {
+func TestServer_an_old_report_with_a_name_twice_is_served_with_the_last_value(t *testing.T) {
 	t.Parallel()
-	const held = `{"typed":"a","typed":"cut \ud83d"}`
+	const held = `{"tab":"a","tab":"b","in":[{"tab":"a","tab":"cut \ud83d","n":1.50e1,"big":12345678901234567890}]}`
+	const read = "{\"tab\":\"b\",\"in\":[{\"tab\":\"cut \ufffd\",\"n\":1.50e1,\"big\":12345678901234567890}]}"
 	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"` + reportBuild + `","attachments":[]`
 	tests := []struct {
-		name string
-		log  string
-		page string
-		want string
+		name, log, page string
 	}{
-		{"in its page.json", line + `,"page":"folder"}}` + "\n", `{"model":` + held + `,"messages":[],"scroll":{}}`, held},
-		{"in its line, which holds the page", line + `,"model":` + held + `,"messages":[],"scroll":{}}}` + "\n", "", "{\"typed\":\"cut \ufffd\"}"},
+		{"in its page.json", line + `,"page":"folder"}}` + "\n", `{"model":` + held + `,"messages":[],"scroll":{}}`},
+		{"in its line, which holds the page", line + `,"model":` + held + `,"messages":[],"scroll":{}}}` + "\n", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -188,14 +186,16 @@ func TestServer_a_stored_report_with_a_name_twice_or_a_cut_character_is_served_a
 			dir := t.TempDir()
 			path := filepath.Join(dir, "log.jsonl")
 			writeFile(t, path, tt.log)
-			writeFile(t, filepath.Join(dir, "reports", "r1", "page.json"), tt.page)
+			stored := filepath.Join(dir, "reports", "r1", "page.json")
+			writeFile(t, stored, tt.page)
 			e := start(t, path)
 
 			got := e.do("GET", "/api/reports/r1", "p1", "")
 
 			require.Equal(t, 200, got.status, "expected the report to be found, got %q", got.body)
-			require.Contains(t, got.body, `"model":`+tt.want, "expected the model as stored, or as an older line is read")
+			require.Contains(t, got.body, `"model":`+read, "expected each name once, with its last value, and the numbers' text")
 			require.Equal(t, "look", decodeFiled(t, got.body).Text, "expected the line's text beside it")
+			require.Equal(t, tt.page, e.readFile(stored), "expected the stored page as it was")
 		})
 	}
 }

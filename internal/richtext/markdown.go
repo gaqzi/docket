@@ -244,8 +244,8 @@ func codeBlock(info string, lines *text.Segments, source []byte) Block {
 	return code{Kind: "code", Language: info, Tokens: tokensOf(highlight.Code(strings.Fields(info), body))}
 }
 
-// tokensOf turns the highlighter's tokens into the tree's. No tokens stay nil
-// or empty as they came, since the two marshal apart.
+// tokensOf turns the highlighter's tokens into the tree's, nil for nil, by which
+// FileTokens tells a file shown plain.
 func tokensOf(in []highlight.Token) []Token {
 	if in == nil {
 		return nil

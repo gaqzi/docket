@@ -21,7 +21,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -54,7 +53,7 @@ func (e *costEnv) transcriptsKept() map[string]any {
 	var file struct {
 		State map[string]any `json:"state"`
 	}
-	require.NoError(e.t, json.Unmarshal([]byte(readText(e.t, filepath.Join(e.root, "projection", "transcripts.json"))), &file, logjson.Reading), "expected a JSON state file")
+	require.NoError(e.t, json.Unmarshal([]byte(readText(e.t, filepath.Join(e.root, "projection", "transcripts.json"))), &file), "expected a JSON state file")
 	return file.State
 }
 
@@ -144,7 +143,7 @@ func (e *costEnv) purposesLogged() []string {
 				Purpose string `json:"purpose"`
 			} `json:"transcripts"`
 		}
-		require.NoError(e.t, json.Unmarshal([]byte(mustJSONString(line)), &data, logjson.Reading), "expected the data of a line")
+		require.NoError(e.t, json.Unmarshal([]byte(mustJSONString(line)), &data), "expected the data of a line")
 		for _, one := range data.Transcripts {
 			purposes = append(purposes, one.Purpose)
 		}

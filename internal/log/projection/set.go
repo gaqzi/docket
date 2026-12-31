@@ -91,6 +91,8 @@ func mustLeaveEmpty(p Projection) {
 		panic("invariant: a part of a file leaves Format empty")
 	case p.Added:
 		panic("invariant: a part of a file leaves Added empty")
+	case p.Older != nil:
+		panic("invariant: a part of a file leaves Older empty")
 	case p.Whole != nil:
 		panic("invariant: a part of a file leaves Whole empty")
 	case p.Holds != nil:
@@ -102,7 +104,7 @@ func mustLeaveEmpty(p Projection) {
 // and written from what the projection Holds.
 func ownFile(p Projection) File {
 	holds := func() any { return p.Holds }
-	return File{Name: p.Name, Format: p.Format, Added: p.Added, Whole: p.Whole, Empty: holds, Join: holds, Deal: func(any) {}}
+	return File{Name: p.Name, Format: p.Format, Added: p.Added, Older: p.Older, Whole: p.Whole, Empty: holds, Join: holds, Deal: func(any) {}}
 }
 
 // Check reports the error Apply would give the line, changing nothing. Unlike

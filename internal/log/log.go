@@ -33,16 +33,6 @@ type Line struct {
 	Data    jsontext.Value `json:"data"`
 }
 
-// ReadLine returns the line stored as text, which may end in its newline. Every
-// line docket stores on its own is read here. One kept inside a state file is
-// decoded with that file, by Line's fields alone. The error is the decoder's,
-// which may quote the text.
-func ReadLine(text []byte) (Line, error) {
-	var line Line
-	err := json.Unmarshal(text, &line, logjson.Reading)
-	return line, err
-}
-
 // Log is an open log file holding every line read from it or appended to it.
 // After Start that is the new file, and the lines are the new file's. Before it
 // removes or ends anything in the file it checks that the file still ends as it
@@ -66,6 +56,8 @@ type Log struct {
 	cutOff []byte
 	// unterminated tells that the last whole line still lacks its newline.
 	unterminated bool
+	// turn turns the data of each older line.
+	turn Turn
 	// dropped is told of each cut-off line the Log drops.
 	dropped func(line, size int)
 }
@@ -85,7 +77,7 @@ type File interface {
 // as for New. It fails naming the line number of a line it cannot read, and the
 // file and seq of a named row it cannot read. The caller owes no cleanup beyond
 // exiting.
-func Open(path string, dropped func(line, size int)) (*Log, error) {
+func Open(path string, turn Turn, dropped func(line, size int)) (*Log, error) {
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("cannot open the log %s: %w", path, err)
@@ -94,22 +86,22 @@ func Open(path string, dropped func(line, size int)) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the log %s: %w", path, err)
 	}
-	return read(path, file, raw, dropped)
+	return read(path, file, raw, turn, dropped)
 }
 
 // read returns the Log of the file at path, which holds raw, with the rows its
 // first line names.
-func read(path string, file File, raw []byte, dropped func(line, size int)) (*Log, error) {
-	l, err := New(file, raw, clock.System{}.Now, dropped)
+func read(path string, file File, raw []byte, turn Turn, dropped func(line, size int)) (*Log, error) {
+	l, err := New(file, raw, clock.System{}.Now, turn, dropped)
 	if err != nil {
 		return nil, err
 	}
 	l.path = path
 	folder := filepath.Dir(path)
-	if l.apply, err = readRows(folder, l.started.Apply); err != nil {
+	if l.apply, err = readRows(folder, l.started.Apply, turn); err != nil {
 		return nil, err
 	}
-	if l.repeats, err = readRows(folder, l.started.Repeats); err != nil {
+	if l.repeats, err = readRows(folder, l.started.Repeats, turn); err != nil {
 		return nil, err
 	}
 	return l, nil
@@ -123,21 +115,21 @@ func read(path string, file File, raw []byte, dropped func(line, size int)) (*Lo
 // such a line from the file, with the line's number and its size in bytes. The
 // first line's seq is 1, or for a log.started line one past the seq it follows,
 // or for a log.opened line any, and only the first line may be one of these. New
-// reads no other file. It fails naming the line number, its place in the file,
+// reads no other file. Each line is read as ReadLine does, with turn. It fails naming the line number, its place in the file,
 // of a line it cannot read.
-func New(file File, raw []byte, now func() time.Time, dropped func(line, size int)) (*Log, error) {
+func New(file File, raw []byte, now func() time.Time, turn Turn, dropped func(line, size int)) (*Log, error) {
 	cutOff, unterminated := unfinishedEnd(raw)
 	whole := raw[:len(raw)-cutOff]
 	l := &Log{
 		file: file, now: now, size: int64(len(whole)),
 		cutOff: bytes.Clone(raw[len(whole):]), unterminated: unterminated,
-		dropped: dropped,
+		turn: turn, dropped: dropped,
 	}
 	if len(whole) == 0 {
 		return l, nil
 	}
 	for i, text := range bytes.Split(bytes.TrimSuffix(whole, []byte("\n")), []byte("\n")) {
-		line, err := ReadLine(text)
+		line, _, err := ReadLine(text, turn)
 		if err != nil {
 			return nil, fmt.Errorf("cannot read log line %d: %w", i+1, err)
 		}
@@ -181,7 +173,7 @@ func unfinishedEnd(raw []byte) (cutOff int, unterminated bool) {
 	if len(last) == 0 {
 		return 0, false
 	}
-	if jsontext.Value(last).IsValid(logjson.Reading) {
+	if jsontext.Value(last).IsValid(Old) {
 		return 0, true
 	}
 	return len(last), false
@@ -303,7 +295,7 @@ func encodeLine(number, seq int, at time.Time, e Entry) (Line, []byte, error) {
 		return Line{}, nil, err
 	}
 	line := Line{Seq: seq, At: at.UTC(), Session: e.Session, Action: e.Action, Data: raw}
-	text, err := json.Marshal(line, logjson.Writing)
+	text, err := writeLine(line)
 	if err != nil {
 		return Line{}, nil, fmt.Errorf("cannot encode log line %d: %w", number, err)
 	}

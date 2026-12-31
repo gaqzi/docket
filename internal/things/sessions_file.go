@@ -48,17 +48,14 @@ func emptySessionsFile() any {
 	return joinSessions(s, landing.New(s, nil, nil, nil, nil), thread.New(s.Knows))
 }
 
-// joinSessions returns what the file is to hold of the three. A list that is nil
-// stays nil, as the file tells one from an empty one, and a nil session is
+// joinSessions returns what the file is to hold of the three. A nil session is
 // carried as a null entry.
 func joinSessions(s *session.Sessions, ls *landing.Landings, threads *thread.Threads) *sessionsFile {
 	last, threadsOf := threads.Part()
 	landings := ls.Part()
 	f := &sessionsFile{LastThread: last, States: s.States, Names: s.Names, Stated: s.Stated, Off: s.Off,
-		EndedAt: s.EndedAt, Tabs: s.Tabs, Folders: s.Folders, LeftRemoved: s.LeftRemoved}
-	if s.Board != nil {
-		f.Board = make([]*keptSession, 0, len(s.Board))
-	}
+		EndedAt: s.EndedAt, Tabs: s.Tabs, Folders: s.Folders, LeftRemoved: s.LeftRemoved,
+		Board: make([]*keptSession, 0, len(s.Board))}
 	for _, sess := range s.Board {
 		if sess == nil {
 			f.Board = append(f.Board, nil)
@@ -87,10 +84,7 @@ func dealSessions(read any, s *session.Sessions, ls *landing.Landings, threads *
 	}
 	s.States, s.Names, s.Stated, s.Off = f.States, f.Names, f.Stated, f.Off
 	s.EndedAt, s.Tabs, s.Folders, s.LeftRemoved = f.EndedAt, f.Tabs, f.Folders, f.LeftRemoved
-	s.Board = nil
-	if f.Board != nil {
-		s.Board = make([]*session.Session, 0, len(f.Board))
-	}
+	s.Board = make([]*session.Session, 0, len(f.Board))
 	landingOf := make(map[string]*landing.Kept, len(f.Board))
 	threadsOf := make(map[string][]thread.Kept, len(f.Board))
 	for _, held := range f.Board {

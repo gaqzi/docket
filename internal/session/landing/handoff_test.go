@@ -68,14 +68,14 @@ func TestSteps_Follow_calls_the_landing_off_for_a_branch_handed_in_since_the_lan
 
 	require.NoError(t, err, "expected the landing of s1 to be followed")
 	require.Equal(t, []string{"wrote land.called-off", "released s1"}, m.did, "expected the landing to be called off and no more")
-	require.JSONEq(t, `{"format":"branch","branch":"fonts"}`, m.data[logline.ActionLandCalledOff], "expected the line to name the first branch")
+	require.JSONEq(t, `{"branch":"fonts"}`, m.data[logline.ActionLandCalledOff], "expected the line to name the first branch")
 }
 
 func TestSteps_Follow_leaves_a_land_asked_for_after_the_branch_was_handed_in(t *testing.T) {
 	m := newMadeUp(t)
 	m.landTyped()
 	m.happens("s1", logline.ActionMergeRequested, logline.MergeRequested{Project: "/work/shop", Branch: "fonts"}, "expected s1 to hand in fonts")
-	m.happens("s1", logline.ActionLandCalledOff, logline.CalledOff{Format: logline.FormatCalledOffBranch, Branch: "fonts"}, "expected the call-off")
+	m.happens("s1", logline.ActionLandCalledOff, logline.CalledOff{Branch: "fonts"}, "expected the call-off")
 	m.happens("s1", logline.ActionLandRequested, struct{}{}, "expected s1 to ask again")
 	m.happens("s1", logline.ActionLandTyped, struct{}{}, "expected it typed")
 	m.did = nil

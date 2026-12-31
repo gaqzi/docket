@@ -64,7 +64,7 @@ func TestServer_a_hand_in_from_a_worktree_is_logged_for_the_main_checkout(t *tes
 	lines := e.logged()
 	require.Equal(t, "merge.requested", lines[len(lines)-1].Action, "expected the hand-in logged")
 	require.Equal(t, "s1", lines[len(lines)-1].Session, "expected the line tagged with the session")
-	require.Equal(t, map[string]any{"change": "s1:1", "format": "change", "project": repo.main, "branch": "fonts", "commit": repo.commit},
+	require.Equal(t, map[string]any{"change": "s1:1", "project": repo.main, "branch": "fonts", "commit": repo.commit},
 		e.lastData(), "expected the main checkout, the branch and its commit")
 }
 
@@ -690,7 +690,7 @@ func TestServer_a_hand_in_calls_a_landing_off_and_the_session_lands_again_once_i
 	lines := e.logged()
 	require.Equal(t, []string{"land.typed", "merge.requested", "land.called-off"}, e.actions()[len(lines)-3:],
 		"expected one call-off, after the hand-in and none for the refused one")
-	require.Equal(t, map[string]any{"format": "branch", "branch": "fonts"}, e.lastData(), "expected the line to name the branch")
+	require.Equal(t, map[string]any{"branch": "fonts"}, e.lastData(), "expected the line to name the branch")
 
 	e.docket.Watch(t.Context())
 	e.awaitLines("merge.finished", 1)
@@ -714,7 +714,7 @@ func TestServer_without_land_branches_lands_and_pushes_nothing_of_what_waits_at_
 	e := startRex(t, ownGit(t))
 	e.given(handIn("s1:1", "s1", repo.main, "cart"), handIn("s2:1", "s2", repo.worktree, "fonts"))
 	e.stop()
-	l, err := log.Open(e.path, func(int, int) {})
+	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("s1", logline.ActionMergeLanded, logline.MergeLanded{Project: repo.main, Branch: "cart", Commit: mainOf(t, repo.main), Tests: 1})
 	require.NoError(t, err, "setup: log that cart landed")
@@ -734,7 +734,7 @@ func TestServer_a_hand_in_that_finds_its_branch_waiting_calls_no_landing_off_by_
 	repo := newHandedRepository(t)
 	e, _ := landedEnv(t)
 	e.stop()
-	l, err := log.Open(e.path, func(int, int) {})
+	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("claude-1", logline.ActionMergeRequested, logline.MergeRequested{Project: repo.main, Branch: "fonts", Commit: repo.commit})
 	require.NoError(t, err, "setup: log that fonts waits")
@@ -762,7 +762,7 @@ func TestServer_a_hand_in_of_a_branch_that_has_landed_is_refused_after_a_restart
 	e := startRex(t, lands(standIn))
 	e.given(handIn("s2:1", "s2", repo.main, "cart"), handIn("s1:1", "s1", repo.worktree, "fonts"))
 	e.stop()
-	l, err := log.Open(e.path, func(int, int) {})
+	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("s1", logline.ActionMergeLanded, logline.MergeLanded{Project: repo.main, Branch: "fonts", Commit: "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b", Tests: 1})
 	require.NoError(t, err, "setup: log that fonts landed")
@@ -844,7 +844,7 @@ func TestServer_without_land_branches_refuses_a_hand_in_of_a_branch_that_has_lan
 	e := startRex(t)
 	e.given(handIn("s1:1", "s1", repo.worktree, "fonts"))
 	e.stop()
-	l, err := log.Open(e.path, func(int, int) {})
+	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("s1", logline.ActionMergeLanded, logline.MergeLanded{Project: repo.main, Branch: "fonts", Commit: repo.commit, Tests: 1})
 	require.NoError(t, err, "setup: log that fonts landed")

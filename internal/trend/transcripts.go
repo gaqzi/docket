@@ -12,7 +12,7 @@ import (
 // TranscriptsProjection returns what the Trends take of the log for the
 // transcripts, and their state file.
 func (t *Trends) TranscriptsProjection() projection.Projection {
-	return projection.Projection{Name: "transcripts", Format: 2, Holds: &t.transcripts, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "transcripts", Format: 3, Holds: &t.transcripts, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionTranscriptsCost: t.transcripts.plan,
 	}, Added: true}
 }

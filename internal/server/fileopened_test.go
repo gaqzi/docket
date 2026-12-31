@@ -27,15 +27,16 @@ func (*memoryLog) Truncate(int64) error { return errNotAppending }
 
 // fileOpened is the one type of data docket logs that no other package can
 // build, so the test takes its type from the line docket logs of an opened file.
-// The file of testdata is what docket wrote of it with encoding/json.
+// The file of testdata is what docket writes of it, and changes only when the form
+// changes on purpose, with a new version of the line.
 func TestFileOpened_is_written_byte_for_byte(t *testing.T) {
 	t.Parallel()
-	want, err := os.ReadFile("testdata/v1-bytes/file-opened.txt")
-	require.NoError(t, err, "setup: read the lines v1 wrote")
+	want, err := os.ReadFile("testdata/v2-bytes/file-opened.txt")
+	require.NoError(t, err, "setup: read the lines expected")
 	typ := loggedType(t, logline.ActionFileOpened)
 	file := &memoryLog{}
 	at := func() time.Time { return time.Date(2026, time.December, 25, 10, 0, 0, 0, time.UTC) }
-	written, err := log.New(file, nil, at, func(int, int) {})
+	written, err := log.New(file, nil, at, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: an empty log")
 
 	_, err = written.Append("p1", logline.ActionFileOpened, fieldsSet(t, typ, "a <b> & c\u2028d\xff", 502))
@@ -43,7 +44,7 @@ func TestFileOpened_is_written_byte_for_byte(t *testing.T) {
 	_, err = written.Append("p1", logline.ActionFileOpened, reflect.Zero(typ).Interface())
 	require.NoError(t, err, "expected the line with every field empty to be written")
 
-	require.Equal(t, string(want), file.String(), "expected each line as v1 wrote it")
+	require.Equal(t, string(want), file.String(), "expected each line as written before")
 }
 
 // loggedType is the type of the data docket logs as a file is opened.

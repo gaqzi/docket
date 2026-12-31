@@ -19,7 +19,6 @@ import (
 	"docket/internal/change"
 	"docket/internal/errout"
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/report"
 	"docket/internal/request"
@@ -147,7 +146,7 @@ func (s *server) postReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	filed := logline.Filed{
-		Mark: logline.FiledMarkOf(mark.Change), ID: s.board.Report.NextID(), Text: up.text,
+		Mark: mark, ID: s.board.Report.NextID(), Text: up.text,
 		Build: s.build, PageCommit: up.pageCommit, Attachments: up.names, Page: logline.PageFolder,
 	}
 	// Once stopping, the line would be refused, so no folder is moved or placed:
@@ -339,11 +338,11 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request) {
 	}
 	var line map[string]jsontext.Value
 	var d logline.Filed
-	if err := json.Unmarshal(data, &line, logjson.Reading); err != nil {
+	if err := json.Unmarshal(data, &line); err != nil {
 		s.failures.Write(w, &request.PublicError{Text: "cannot read report " + id, Cause: err})
 		return
 	}
-	if err := json.Unmarshal(data, &d, logjson.Reading); err != nil {
+	if err := json.Unmarshal(data, &d); err != nil {
 		s.failures.Write(w, &request.PublicError{Text: "cannot read report " + id, Cause: err})
 		return
 	}

@@ -709,7 +709,7 @@ func TestRun_on_a_log_with_a_cut_off_last_line_drops_it_says_so_and_serves(t *te
 		wantAdded string
 	}{
 		{name: "with no name that notifies", flags: nil, at: "2026-12-17T10:00:00Z", wantAdded: `^$`},
-		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, at: "2999-12-17T10:00:00Z", wantAdded: `^\{"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
+		{name: "with a name that notifies, which logs a signing key while starting", flags: []string{"-host", "docket.example"}, at: "2999-12-17T10:00:00Z", wantAdded: `^\{"v":2,"seq":2,[^\n]*"data":\{"private":"[^"]+"\}\}\n$`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

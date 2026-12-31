@@ -91,26 +91,6 @@ func TestState_Shown_says_what_called_each_landing_off_also_after_a_restart(t *t
 		"expected what called each landing off")
 }
 
-func TestState_Apply_refuses_a_called_off_line_of_a_format_it_does_not_know(t *testing.T) {
-	t.Parallel()
-	for _, data := range []string{
-		`{"format":"bead","bead":"dk-1"}`,
-		`{"format":"change","card":"c1"}`,
-		`{"format":"branch","card":"c1"}`,
-	} {
-		t.Run(data, func(t *testing.T) {
-			t.Parallel()
-			s := apply(t, typedLanding("s1")...)
-
-			err := s.Apply(line(s.Seq()+1, "s1", logline.ActionLandCalledOff, data))
-
-			var refused *log.RefusalError
-			require.ErrorAs(t, err, &refused, "expected the line refused, which stops a start")
-			require.Equal(t, log.Invalid, refused.Kind, "expected it refused for its data")
-		})
-	}
-}
-
 // The land had nothing to hand over, so docket was to close the tab once the
 // session said that it is idle.
 func TestState_DueToClose_leaves_the_tab_of_a_landed_session_that_then_handed_in_a_branch(t *testing.T) {

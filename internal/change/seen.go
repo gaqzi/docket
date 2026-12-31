@@ -28,7 +28,7 @@ func New() *Seen {
 
 // Projection returns what the Seen takes of the log, and its state file.
 func (s *Seen) Projection() projection.Projection {
-	return projection.Projection{Name: "resends", Format: 2, Holds: &s.file, Takes: map[string]projection.Plan{log.ActionOpened: s.file.planOpened}, Every: s.file.planMarked}
+	return projection.Projection{Name: "resends", Format: 3, Holds: &s.file, Takes: map[string]projection.Plan{log.ActionOpened: s.file.planOpened}, Every: s.file.planMarked}
 }
 
 // First returns the line logged for the change id, its data cut down to a Reply,

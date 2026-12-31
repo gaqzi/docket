@@ -35,7 +35,7 @@ func New() *Queue {
 
 // Projection returns what the Queue takes of the log, and its state file.
 func (q *Queue) Projection() projection.Projection {
-	return projection.Projection{Name: "merge", Format: 4, Holds: &q.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "merge", Format: 5, Holds: &q.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: q.file.planOpened, logline.ActionMergeRequested: q.file.planRequested,
 		logline.ActionMergeLanded: q.file.planLanded, logline.ActionMergeFinished: q.file.planFinished,
 		logline.ActionMergeReturned: q.file.planReturned,

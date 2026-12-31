@@ -56,7 +56,7 @@ func TestTrends_Projection_is_the_state_file_costs_of_the_bead_cost_lines(t *tes
 	got := trend.New().Projection()
 
 	require.Equal(t, "costs", got.Name, "expected the name of the state file")
-	require.Equal(t, 2, got.Format, "expected no format that is built again from the log")
+	require.Equal(t, 3, got.Format, "expected no format that is built again from the log")
 	require.True(t, got.Added, "expected a docket from before the file to have left it out")
 	require.Equal(t, []string{logline.ActionBeadCost, log.ActionOpened}, slices.Sorted(maps.Keys(got.Takes)), "expected the kinds of line taken")
 }
@@ -138,7 +138,7 @@ func TestTrends_state_file_is_read_back_as_it_was_written(t *testing.T) {
 	loggedAll(t, written, []string{counted, noneOf("al-2", "2026-12-21T10:00:00Z")})
 	read := trend.New().Projection()
 
-	err := json.Unmarshal([]byte(held(t, written)), read.Holds, logjson.Reading)
+	err := json.Unmarshal([]byte(held(t, written)), read.Holds)
 
 	require.NoError(t, err, "expected the state file to be read")
 	require.JSONEq(t, held(t, written), held(t, read), "expected all that was written")

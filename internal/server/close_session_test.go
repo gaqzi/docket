@@ -114,7 +114,7 @@ func bare(session map[string]any) []map[string]any {
 }
 
 func closeLine(change, session, window string) loggedLine {
-	return loggedLine{"p1", "session.closed", map[string]any{"session": session, "window": window, "change": change, "format": "change"}}
+	return loggedLine{"p1", "session.closed", map[string]any{"session": session, "window": window, "change": change}}
 }
 
 func TestServer_a_close_of_a_landed_session_closes_its_tab_and_logs_one_line(t *testing.T) {

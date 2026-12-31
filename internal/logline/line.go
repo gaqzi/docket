@@ -3,40 +3,22 @@ package logline
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"strconv"
 
 	"docket/internal/log"
 	"docket/internal/logjson"
 )
 
-// formatChange is the Mark.Format of a line that carries a change id.
-const formatChange = "change"
-
 // Mark is the part of a line's data that names the change the page or a session
 // sent, so that a resend is known. It is empty for a change sent with no id.
 type Mark struct {
 	Change string `json:"change,omitempty"`
-	Format string `json:"format,omitempty"`
 }
 
 // MarkOf returns the Mark of the change id, the zero Mark for "".
-func MarkOf(id string) Mark {
-	if id == "" {
-		return Mark{}
-	}
-	return Mark{Change: id, Format: formatChange}
-}
+func MarkOf(id string) Mark { return Mark{Change: id} }
 
-// ReadPlainMark returns the Mark of the line's data, refusing a format it does not
-// know.
+// ReadPlainMark returns the Mark of the line's data.
 func ReadPlainMark(l log.Line) (Mark, error) {
-	var keys map[string]jsontext.Value
-	if err := Read(l, &keys); err != nil {
-		return Mark{}, err
-	}
-	if format, present := keys["format"]; present && string(format) != strconv.Quote(formatChange) {
-		return Mark{}, log.Refuse(log.Invalid, "data of %s has an unknown format %s", l.Action, format)
-	}
 	var mark Mark
 	if err := Read(l, &mark); err != nil {
 		return Mark{}, err
@@ -46,7 +28,7 @@ func ReadPlainMark(l log.Line) (Mark, error) {
 
 // Read puts the data of the line in into, refusing data that does not fit it.
 func Read(l log.Line, into any) error {
-	if err := json.Unmarshal(l.Data, into, logjson.Reading); err != nil {
+	if err := json.Unmarshal(l.Data, into); err != nil {
 		return log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
 	}
 	return nil
@@ -60,26 +42,22 @@ func Canonical(data jsontext.Value) (jsontext.Value, error) {
 
 // ReadMark returns the Mark of the line's data.
 func ReadMark(l log.Line) (Mark, error) {
-	// These lines have formats of their own.
 	switch l.Action {
 	case ActionPosted:
-		return readPostedMark(l)
+		d, err := ReadPosted(l)
+		return d.Mark, err
 	case ActionSent:
-		return readSentMark(l)
+		d, err := ReadSent(l)
+		return d.Mark, err
 	case ActionReportFiled:
-		return readFiledMark(l)
-	case ActionSessionState:
-		return readStateMark(l)
-	case ActionSessionLeft:
-		return readLeftMark(l)
-	case ActionReviewed:
-		return readReviewedMark(l)
-	case ActionClaimed:
-		return readClaimedMark(l)
-	case ActionLandCalledOff:
-		return readCalledOffMark(l)
-	case ActionRenameSettled:
-		return readRenameSettledMark(l)
+		var d Filed
+		err := Read(l, &d)
+		return d.Mark, err
+	case ActionClaimed, ActionLandCalledOff, ActionSessionLeft, ActionReviewed, ActionRenameSettled:
+		// These lines are no change. The change of a rename-settled line is that
+		// of its rename.
+		var keys map[string]jsontext.Value
+		return Mark{}, Read(l, &keys)
 	}
 	return ReadPlainMark(l)
 }

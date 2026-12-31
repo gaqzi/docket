@@ -32,7 +32,6 @@ func (m *madeUp) says(status string) {
 	m.t.Helper()
 	m.happens("s1", logline.ActionSessionState, logline.SessionStateLine{
 		Status: status, LastPrompt: landing.LandMessage("/made-up/log", "s1"),
-		Format: logline.FormatPrompt,
 	}, "expected s1 to say its status")
 }
 

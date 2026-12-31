@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -43,7 +44,7 @@ func TestServer_a_gone_device_that_cannot_be_forgotten_is_told_of_and_kept(t *te
 
 func TestServer_New_fails_when_the_signing_key_cannot_be_logged(t *testing.T) {
 	t.Parallel()
-	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 
 	h, err := server.New(&failingLog{Log: l, fail: true}, &testClock{}, docketURL, t.TempDir(), pathBd, pathGit, noRex, http.DefaultClient,
@@ -142,7 +143,7 @@ func TestServer_a_page_at_the_last_line_of_what_a_new_file_takes_out_gets_the_wh
 func TestServer_New_that_cannot_log_the_signing_key_has_written_no_state_file(t *testing.T) {
 	t.Parallel()
 	path := datedLog(t, otherRows(1)...)
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 
 	_, err = server.New(&failingLog{Log: l, fail: true}, &testClock{}, docketURL, t.TempDir(), pathBd, pathGit, noRex, http.DefaultClient,

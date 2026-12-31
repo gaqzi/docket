@@ -23,6 +23,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logjson"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -161,7 +162,7 @@ func startAllowing(t *testing.T, path string, extra ...string) *env {
 // startWithStderr starts a server whose stderr lines go to stderr.
 func startWithStderr(t *testing.T, path string, stderr io.Writer, extra ...string) *env {
 	t.Helper()
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
@@ -397,7 +398,7 @@ func loggedIn(t *testing.T, path string) []logged {
 	var lines []logged
 	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w logged
-		require.NoError(t, json.Unmarshal([]byte(l), &w, logjson.Reading), "expected a JSON line, got %q", l)
+		require.NoError(t, json.Unmarshal([]byte(l), &w, log.Old), "expected a JSON line, got %q", l)
 		lines = append(lines, w)
 	}
 	return lines
@@ -449,7 +450,7 @@ func (e *env) wireLines() []wireLine {
 	var lines []wireLine
 	for l := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var w wireLine
-		require.NoError(e.t, json.Unmarshal([]byte(l), &w, logjson.Reading), "expected a JSON line, got %q", l)
+		require.NoError(e.t, json.Unmarshal([]byte(l), &w), "expected a JSON line, got %q", l)
 		at, err := time.Parse(time.RFC3339, w.At)
 		require.NoError(e.t, err, "expected at in RFC 3339 UTC, got %q", w.At)
 		require.True(e.t, strings.HasSuffix(w.At, "Z"), "expected at in RFC 3339 UTC, got %q", w.At)
@@ -462,9 +463,10 @@ func (e *env) wireLines() []wireLine {
 
 // mustJSON has no test to fail, as doubles and request builders call it, so it
 // panics on a value it cannot marshal. It writes as logjson does, as some of
-// what it writes is a line or a state file of the log.
+// what it writes is a line or a state file of the log, but keeps the strings of a
+// raw value as they are, as a page sends them.
 func mustJSON(v any) []byte {
-	b, err := json.Marshal(v, logjson.Writing)
+	b, err := json.Marshal(v, logjson.Writing, jsontext.PreserveRawStrings(true))
 	if err != nil {
 		panic("invariant: mustJSON is given only values it can marshal")
 	}
@@ -474,7 +476,7 @@ func mustJSON(v any) []byte {
 func decodeMap(t *testing.T, raw string) map[string]any {
 	t.Helper()
 	var m map[string]any
-	require.NoError(t, json.Unmarshal([]byte(raw), &m, logjson.Reading), "expected JSON, got %q", raw)
+	require.NoError(t, json.Unmarshal([]byte(raw), &m, log.Old), "expected JSON, got %q", raw)
 	return m
 }
 

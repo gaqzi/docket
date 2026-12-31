@@ -8,7 +8,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -25,7 +24,7 @@ func NewUnits() *Units {
 
 // Projection returns what the Units take of the log, and their state file.
 func (u *Units) Projection() projection.Projection {
-	return projection.Projection{Name: "units", Format: 2, Holds: &u.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "units", Format: 3, Holds: &u.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionStatus: u.file.planStatus, logline.ActionUnitLeft: u.file.planLeft,
 	}}
 }
@@ -78,7 +77,7 @@ func (u *Units) Standings() map[[2]string]Standing {
 		for _, data := range of {
 			var st Standing
 			// A status whose fields are not text is no standing: its unit is logged anew.
-			if json.Unmarshal(data, &st, logjson.Reading) == nil {
+			if json.Unmarshal(data, &st) == nil {
 				standings[[2]string{st.Project, st.Unit}] = st
 			}
 		}

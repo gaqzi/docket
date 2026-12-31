@@ -225,9 +225,9 @@ func TestSummaryLine(t *testing.T) {
 func TestReportsIn(t *testing.T) {
 	entries := []entry{
 		step(1, "step.one"),
-		{Seq: 2, At: "T2", Session: "s1", Action: "report.filed", Data: jsontext.Value(`{"id":"r2","build":"b","text":"text two","attachments":[]}`)},
+		{Seq: 2, At: "T2", Session: "s1", Action: "report.filed", read: jsontext.Value(`{"id":"r2","build":"b","text":"text two","attachments":[]}`)},
 		step(3, "step.three"),
-		{Seq: 4, At: "T4", Session: "s1", Action: "report.filed", Data: jsontext.Value(`{"id":"r10","build":"b","text":"text ten","attachments":[]}`)},
+		{Seq: 4, At: "T4", Session: "s1", Action: "report.filed", read: jsontext.Value(`{"id":"r10","build":"b","text":"text ten","attachments":[]}`)},
 	}
 
 	got, err := reportsIn(entries)
@@ -246,13 +246,20 @@ func TestReadLogs_leaves_out_a_closed_file_deleted_after_it_was_listed(t *testin
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "log.jsonl")
 	require.NoError(t, os.Symlink(filepath.Join(dir, "deleted"), filepath.Join(dir, "log-2026-03-09.jsonl")), "setup: link to no file")
-	writeReportFile(t, filepath.Join(dir, "log-2026-03-10.jsonl"), `{"seq":1,"at":"T","session":"s1","action":"step","data":{"n":1}}`+"\n")
-	writeReportFile(t, logPath, `{"seq":2,"at":"T","session":"s1","action":"step","data":{"n":1}}`+"\n")
+	writeReportFile(t, filepath.Join(dir, "log-2026-03-10.jsonl"), `{"seq":1,"at":"2026-01-01T00:00:09Z","session":"s1","action":"step","data":{"n":1}}`+"\n")
+	writeReportFile(t, logPath, `{"seq":2,"at":"2026-01-01T00:00:09Z","session":"s1","action":"step","data":{"n":1}}`+"\n")
 
 	got, err := readLogs(logPath)
 
 	require.NoError(t, err, "expected readLogs to read on without the file")
-	require.Equal(t, []logFile{{entries: []entry{step(1, "step")}}, {entries: []entry{step(2, "step")}}}, got, "expected the files that are there, the log last")
+	require.Equal(t, []logFile{{entries: []entry{readStep(1)}}, {entries: []entry{readStep(2)}}}, got, "expected the files that are there, the log last")
+}
+
+// readStep is the entry of the step line at seq as it is read from a log.
+func readStep(seq int) entry {
+	e := step(seq, "step")
+	e.At, e.read = "2026-01-01T00:00:09Z", e.Data
+	return e
 }
 
 // docketDir writes a log holding report r1 filed with the given attachments
@@ -432,13 +439,13 @@ func TestRun_shows_the_pages_commit_from_the_line(t *testing.T) {
 		pageCommit string
 		want       string
 	}{
-		{"with a page commit", `,"pageCommit":"abc123"`, "r1 A def456 cards jump\npage commit: abc123 (differs from the server's def456)\nconnection: not recorded\n"},
-		{"without a page commit", ``, "r1 A def456 cards jump\npage commit: unknown\nconnection: not recorded\n"},
+		{"with a page commit", `,"pageCommit":"abc123"`, "r1 2026-01-01T00:00:01Z def456 cards jump\npage commit: abc123 (differs from the server's def456)\nconnection: not recorded\n"},
+		{"without a page commit", ``, "r1 2026-01-01T00:00:01Z def456 cards jump\npage commit: unknown\nconnection: not recorded\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			logPath := filepath.Join(t.TempDir(), "log.jsonl")
-			writeReportFile(t, logPath, `{"seq":1,"at":"A","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"`+tt.pageCommit+`}}`+"\n")
+			writeReportFile(t, logPath, `{"seq":1,"at":"2026-01-01T00:00:01Z","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"`+tt.pageCommit+`}}`+"\n")
 			var stdout bytes.Buffer
 
 			err := run([]string{"--log", logPath}, &stdout, io.Discard)

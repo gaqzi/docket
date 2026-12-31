@@ -28,7 +28,7 @@ func NewPrompts(textOf func(answers []logline.SentAnswer) string) *Prompts {
 // Projection returns what the Prompts take of the log.
 func (p *Prompts) Projection() projection.Projection {
 	a := &p.answers
-	return projection.Projection{Name: "answers", Format: 3, Holds: a, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "answers", Format: 4, Holds: a, Takes: map[string]projection.Plan{
 		log.ActionOpened: a.planOpened, log.ActionStarted: a.planLogStarted,
 		logline.ActionSent: p.planSent, logline.ActionMessaged: a.planMessaged, logline.ActionClaimed: a.planClaimed,
 		logline.ActionRemoved: a.planRemoved, logline.ActionMergeFinished: a.planMergeFinished,

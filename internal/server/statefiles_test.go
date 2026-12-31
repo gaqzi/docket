@@ -22,7 +22,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -223,7 +223,7 @@ func idsAfter(t *testing.T, folder string) ids {
 					ID string `json:"id"`
 				} `json:"asks"`
 			}
-			require.NoError(t, json.Unmarshal(l.Data, &data, logjson.Reading), "expected the data of line %d to decode", l.Seq)
+			require.NoError(t, json.Unmarshal(l.Data, &data), "expected the data of line %d to decode", l.Seq)
 			for _, a := range data.Asks {
 				cards = append(cards, a.ID)
 			}
@@ -279,7 +279,7 @@ func madeState(t *testing.T, folder string) (shown map[string]any) {
 func tryStart(t *testing.T, folder string) (*env, string, error) {
 	t.Helper()
 	path := filepath.Join(folder, "log.jsonl")
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	var stderr bytes.Buffer
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(folder, "reports"), pathBd, pathGit, noRex, http.DefaultClient,
@@ -318,7 +318,7 @@ func TestServer_builds_a_state_file_it_cannot_use_again_from_the_log(t *testing.
 		{"with a kept change's line that is not JSON", "resends.json", `{"format":2,"seq":7,"state":{"This":{"k1":not a line},"Last":{}}}`, false, "docket built its state files again from the log: resends.json is not whole JSON\n"},
 		{"with a report's line that is not JSON", "reports.json", `{"format":3,"seq":7,"state":{"Open":{"r1":not a line}}}`, false, "docket built its state files again from the log: reports.json is not whole JSON\n"},
 		// As a kill at the start of a log file leaves it.
-		{"from before the log file", "units.json", `{"format":2,"seq":2,"state":{"Statuses":{}}}`, false, ""},
+		{"from before the log file", "units.json", `{"format":3,"seq":2,"state":{"Statuses":{}}}`, false, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -379,12 +379,12 @@ func TestServer_refuses_to_start_on_a_state_file_it_does_not_know(t *testing.T) 
 	tests := []struct {
 		name, file, text, want string
 	}{
-		{"of a later docket", "reports.json", `{"format":4,"seq":7,"state":{}}`, "cannot read the state files: reports.json has the unknown format 4"},
-		{"with a field of a later docket", "units.json", `{"format":2,"seq":7,"state":{"Later":1}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
-		{"with a field of a later docket beside its state", "units.json", `{"format":2,"seq":7,"later":1,"state":{"Statuses":{}}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
-		{"with a field of a later docket in a kept change's line", "resends.json", `{"format":2,"seq":7,"state":{"This":{"k1":` + lineWithALaterField + `},"Last":{}}}`, "cannot read the state files: resends.json does not hold what docket keeps in it"},
-		{"with a field of a later docket in a report's line", "reports.json", `{"format":3,"seq":7,"state":{"Open":{"r1":` + lineWithALaterField + `}}}`, "cannot read the state files: reports.json does not hold what docket keeps in it"},
-		{"ahead of the log", "units.json", `{"format":2,"seq":70,"state":{"Statuses":{}}}`, "cannot read the state files: units.json covers line 70 and the log stops at line 7"},
+		{"of a later docket", "reports.json", `{"format":5,"seq":7,"state":{}}`, "cannot read the state files: reports.json has the unknown format 5"},
+		{"with a field of a later docket", "units.json", `{"format":3,"seq":7,"state":{"Later":1}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
+		{"with a field of a later docket beside its state", "units.json", `{"format":3,"seq":7,"later":1,"state":{"Statuses":{}}}`, "cannot read the state files: units.json does not hold what docket keeps in it"},
+		{"with a field of a later docket in a kept change's line", "resends.json", `{"format":3,"seq":7,"state":{"This":{"k1":` + lineWithALaterField + `},"Last":{}}}`, "cannot read the state files: resends.json does not hold what docket keeps in it"},
+		{"with a field of a later docket in a report's line", "reports.json", `{"format":4,"seq":7,"state":{"Open":{"r1":` + lineWithALaterField + `}}}`, "cannot read the state files: reports.json does not hold what docket keeps in it"},
+		{"ahead of the log", "units.json", `{"format":3,"seq":70,"state":{"Statuses":{}}}`, "cannot read the state files: units.json covers line 70 and the log stops at line 7"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -753,7 +753,7 @@ func TestServer_logs_that_a_report_is_reviewed_at_the_next_look(t *testing.T) {
 	require.Equal(t, []string{"report.filed"}, early, "expected no look within 3 s of the last")
 	require.Equal(t, 200, servedEarly.status, "expected r1 served until the look, got %s", servedEarly.body)
 	require.Equal(t, []string{"report.filed", "report.reviewed"}, e.fileActions(), "expected the line logged")
-	require.JSONEq(t, `{"id":"r1","format":"outcome","bead":"dk-7"}`, string(e.logged()[1].Data), "expected the line to name r1 and its bead")
+	require.JSONEq(t, `{"id":"r1","bead":"dk-7"}`, string(e.logged()[1].Data), "expected the line to name r1 and its bead")
 	require.Equal(t, 404, served.status, "expected r1 no longer served, got %s", served.body)
 }
 
@@ -1060,6 +1060,6 @@ func (e *env) closedNow() string {
 	e.t.Helper()
 	var first log.Line
 	line, _, _ := strings.Cut(readText(e.t, e.path), "\n")
-	require.NoError(e.t, json.Unmarshal([]byte(line), &first, logjson.Reading), "expected a first line")
+	require.NoError(e.t, json.Unmarshal([]byte(line), &first), "expected a first line")
 	return fmt.Sprintf("log-%s.jsonl", first.At.UTC().Format("2006-01-02"))
 }

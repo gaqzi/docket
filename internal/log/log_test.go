@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
+	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -58,7 +58,7 @@ func wireLines(t *testing.T, path string) []wireLine {
 	var lines []wireLine
 	for _, raw := range rawLines(t, path) {
 		var w wireLine
-		require.NoError(t, json.Unmarshal([]byte(raw), &w, logjson.Reading), "expected each line to be one JSON object")
+		require.NoError(t, json.Unmarshal([]byte(raw), &w), "expected each line to be one JSON object")
 		at, err := time.Parse(time.RFC3339, w.At)
 		require.NoError(t, err, "expected at in RFC 3339 UTC, got %q", w.At)
 		require.True(t, strings.HasSuffix(w.At, "Z"), "expected at in RFC 3339 UTC, got %q", w.At)
@@ -72,7 +72,7 @@ func wireLines(t *testing.T, path string) []wireLine {
 func TestOpen_creates_a_missing_file_and_holds_no_lines(t *testing.T) {
 	path := logPath(t)
 
-	l, err := log.Open(path, ignoreDropped)
+	l, err := log.Open(path, logline.Turn, ignoreDropped)
 
 	require.NoError(t, err, "expected Open on a missing file to succeed")
 	require.FileExists(t, path, "expected Open to create the log file")
@@ -115,7 +115,7 @@ func TestOpen_refuses_a_line_it_cannot_read_and_leaves_the_file_as_it_was(t *tes
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeLogFile(t, tt.content)
 
-			_, err := log.Open(path, ignoreDropped)
+			_, err := log.Open(path, logline.Turn, ignoreDropped)
 
 			require.Error(t, err, "expected Open to refuse the unreadable line")
 			require.Regexp(t, tt.want, err.Error(), "expected the error from Open to name the line")
@@ -138,7 +138,7 @@ func TestOpen_reads_the_whole_lines_of_an_unfinished_log_without_touching_it(t *
 		t.Run(tt.name, func(t *testing.T) {
 			path := writeLogFile(t, tt.content)
 
-			l, err := log.Open(path, ignoreDropped)
+			l, err := log.Open(path, logline.Turn, ignoreDropped)
 
 			require.NoError(t, err, "expected Open to succeed")
 			require.Equal(t, []int{1, 2, 3}, seqs(l.Lines()), "expected the three whole lines")
@@ -179,16 +179,16 @@ func openOn(t *testing.T, content string, dropped func(line, size int)) (l *log.
 	file := appendFile(t, path)
 	t.Cleanup(func() { require.NoError(t, file.Close(), "expected the log file to close") })
 	flaky = &flakyFile{File: file, failWrite: false, failSync: false, failTruncate: false, failRead: false, meanwhile: nil}
-	l, err := log.New(flaky, []byte(content), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, dropped)
+	l, err := log.New(flaky, []byte(content), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, logline.Turn, dropped)
 	require.NoError(t, err, "setup: open the log")
 	return l, flaky, path
 }
 
 // line1 is the line appendLine4 writes to an empty log.
-const line1 = `{"seq":1,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
+const line1 = `{"v":2,"seq":1,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
 
 // line4 is the line appendLine4 writes to a log of three lines.
-const line4 = `{"seq":4,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
+const line4 = `{"v":2,"seq":4,"at":"2026-12-17T11:00:00Z","session":"s1","action":"asks.posted","data":{"source":"story-1"}}` + "\n"
 
 func appendLine4(l *log.Log) error {
 	_, err := l.Append("s1", "asks.posted", map[string]string{"source": "story-1"})
@@ -415,7 +415,7 @@ func TestLog_Append_a_failed_write_after_a_mend_leaves_the_mended_file(t *testin
 
 func TestLog_Append_writes_one_flushed_json_line_per_call_and_never_rewrites(t *testing.T) {
 	path := logPath(t)
-	l, err := log.Open(path, ignoreDropped)
+	l, err := log.Open(path, logline.Turn, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	first, err := l.Append("s1", "asks.posted", map[string]string{"source": "story-1"})
@@ -449,14 +449,14 @@ func TestLog_Append_dates_the_line_with_the_time_handed_in(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			path := logPath(t)
 			file := appendFile(t, path)
-			l, err := log.New(file, nil, func() time.Time { return tt.now }, ignoreDropped)
+			l, err := log.New(file, nil, func() time.Time { return tt.now }, logline.Turn, ignoreDropped)
 			require.NoError(t, err, "setup: open the log")
 
 			_, err = l.Append("s1", "batch.claimed", map[string]string{"batch": "b1"})
 
 			require.NoError(t, err, "expected Append to succeed")
 			require.Equal(t,
-				[]string{`{"seq":1,"at":"2026-12-17T10:00:00.123456789Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}`},
+				[]string{`{"v":2,"seq":1,"at":"2026-12-17T10:00:00.123456789Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}`},
 				rawLines(t, path), "expected the line on disk to hold the time handed in, in UTC")
 			require.NoError(t, file.Close(), "expected the log file to close")
 		})
@@ -464,7 +464,7 @@ func TestLog_Append_dates_the_line_with_the_time_handed_in(t *testing.T) {
 }
 
 func TestOpen_dates_an_appended_line_with_the_current_time(t *testing.T) {
-	l, err := log.Open(logPath(t), ignoreDropped)
+	l, err := log.Open(logPath(t), logline.Turn, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	before := time.Now()
@@ -477,12 +477,12 @@ func TestOpen_dates_an_appended_line_with_the_current_time(t *testing.T) {
 
 func TestOpen_reads_back_the_lines_and_seq_continues(t *testing.T) {
 	path := logPath(t)
-	l, err := log.Open(path, ignoreDropped)
+	l, err := log.Open(path, logline.Turn, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 	_, err = l.Append("s1", "asks.posted", map[string]string{"source": "story-1"})
 	require.NoError(t, err, "setup: append the first line")
 
-	reopened, err := log.Open(path, ignoreDropped)
+	reopened, err := log.Open(path, logline.Turn, ignoreDropped)
 	require.NoError(t, err, "expected the file to reopen")
 	next, err := reopened.Append("p1", "card.answered", map[string]string{"card": "c1"})
 	require.NoError(t, err, "expected Append after reopening to succeed")
@@ -561,7 +561,7 @@ func TestLog_Append_a_failed_write_leaves_the_file_as_it_was(t *testing.T) {
 			path := logPath(t)
 			file := appendFile(t, path)
 			flaky := &flakyFile{File: file, failWrite: false, failSync: false, failTruncate: false, failRead: false, meanwhile: nil}
-			l, err := log.New(flaky, nil, func() time.Time { return time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC) }, ignoreDropped)
+			l, err := log.New(flaky, nil, func() time.Time { return time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC) }, logline.Turn, ignoreDropped)
 			require.NoError(t, err, "setup: open the log")
 			_, err = l.Append("s1", "batch.claimed", map[string]string{"batch": "b1"})
 			require.NoError(t, err, "setup: append the first line")
@@ -572,7 +572,7 @@ func TestLog_Append_a_failed_write_leaves_the_file_as_it_was(t *testing.T) {
 			flaky.failWrite, flaky.failSync = false, false
 			after := readFile(t, path)
 			retried, retryErr := l.Append("s1", "batch.claimed", map[string]string{"batch": "b2"})
-			reopened, reopenErr := log.Open(path, ignoreDropped)
+			reopened, reopenErr := log.Open(path, logline.Turn, ignoreDropped)
 
 			require.Error(t, failed, "expected Append to return an error when the write fails")
 			require.True(t, bytes.Equal([]byte(before), []byte(after)),
@@ -592,7 +592,7 @@ func TestLog_Append_a_failed_first_write_keeps_the_lines_the_log_was_opened_with
 	require.NoError(t, os.WriteFile(path, []byte(good), 0o600), "setup: write the log file")
 	file := appendFile(t, path)
 	flaky := &flakyFile{File: file, failWrite: true, failSync: false, failTruncate: false, failRead: false, meanwhile: nil}
-	l, err := log.New(flaky, []byte(good), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, ignoreDropped)
+	l, err := log.New(flaky, []byte(good), func() time.Time { return time.Date(2026, 12, 17, 11, 0, 0, 0, time.UTC) }, logline.Turn, ignoreDropped)
 	require.NoError(t, err, "setup: open the log")
 
 	_, err = l.Append("s1", "batch.claimed", map[string]string{"batch": "b2"})

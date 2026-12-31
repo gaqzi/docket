@@ -178,20 +178,20 @@ func TestState_FinalQuote_quotes_only_a_card_that_is_sent_or_withdrawn(t *testin
 	}
 }
 
-func TestPostedMarkOf_a_call_with_a_change_id_and_one_follow_up_gives_a_line_that_quotes_on_that_card(t *testing.T) {
+func TestPosted_a_call_with_a_change_id_and_one_follow_up_gives_a_line_that_quotes_on_that_card(t *testing.T) {
 	asks := []logline.Ask{
 		{ID: "c2", Question: "Which disk?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: "It is free on every machine.",
 			Details: []logline.Detail{{Title: "Today", Body: "We log everything at info."}}},
 		{ID: "c3", Question: "Which host?", Options: []string{"8080", "9090"}, Recommendation: "Use 8080", Why: "It is free on every machine.",
 			Details: []logline.Detail{{Title: "Today", Body: "We log everything at info."}}, Follows: "c1"},
 	}
-	data, err := json.Marshal(logline.Posted{Mark: logline.PostedMarkOf("k1", "", asks), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks}, logjson.Writing)
+	data, err := json.Marshal(logline.Posted{Mark: logline.MarkOf("k1"), Project: "/work/shop", Source: "story-1", Kind: "story", Briefing: briefing, Asks: asks}, logjson.Writing)
 	require.NoError(t, err, "expected the data of the line to encode")
 	s := apply(t, posted(1, "s1", "story-1", `[`+ask("c1", "Which port?")+`]`), answered(2, "c1", "8080"))
 
 	require.NoError(t, s.Apply(line(3, "s1", logline.ActionPosted, string(data))), "expected the line to apply")
 
-	want := `{"format":"kind-change-follows","change":"k1","project":"/work/shop","source":"story-1","kind":"story","briefing":"` + briefing + `","asks":[` +
+	want := `{"change":"k1","project":"/work/shop","source":"story-1","kind":"story","briefing":"` + briefing + `","asks":[` +
 		ask("c2", "Which disk?") + `,` + strings.TrimSuffix(ask("c3", "Which host?"), "}") + `,"follows":"c1"}]}`
 	require.JSONEq(t, want, string(data), "expected the data of the call's line, with no quote in it")
 	require.Equal(t, []shownCard{{ID: "c1"}, {ID: "c2"}, {ID: "c3", Follows: &quote{Card: "c1", Question: "Which port?", Answer: "8080"}}},

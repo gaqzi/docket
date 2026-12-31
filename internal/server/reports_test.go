@@ -21,11 +21,12 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
 func TestServer_New_refuses_an_empty_reports_folder(t *testing.T) {
-	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), func(int, int) {})
+	l, err := log.Open(filepath.Join(t.TempDir(), "log.jsonl"), logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, "", pathBd, pathGit, noRex, http.DefaultClient)
@@ -142,7 +143,7 @@ func TestServer_New_refuses_a_report_line_of_an_unknown_page_format_naming_the_l
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+newLine(2, "r2", "look", "tarball"))
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
@@ -176,9 +177,10 @@ func TestServer_a_stored_report_with_a_name_twice_or_a_cut_character_is_served_a
 		name string
 		log  string
 		page string
+		want string
 	}{
-		{"in its page.json", line + `,"page":"folder"}}` + "\n", `{"model":` + held + `,"messages":[],"scroll":{}}`},
-		{"in its line, which holds the page", line + `,"model":` + held + `,"messages":[],"scroll":{}}}` + "\n", ""},
+		{"in its page.json", line + `,"page":"folder"}}` + "\n", `{"model":` + held + `,"messages":[],"scroll":{}}`, held},
+		{"in its line, which holds the page", line + `,"model":` + held + `,"messages":[],"scroll":{}}}` + "\n", "", "{\"typed\":\"cut \ufffd\"}"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,7 +194,7 @@ func TestServer_a_stored_report_with_a_name_twice_or_a_cut_character_is_served_a
 			got := e.do("GET", "/api/reports/r1", "p1", "")
 
 			require.Equal(t, 200, got.status, "expected the report to be found, got %q", got.body)
-			require.Contains(t, got.body, `"model":`+held, "expected the model as stored")
+			require.Contains(t, got.body, `"model":`+tt.want, "expected the model as stored, or as an older line is read")
 			require.Equal(t, "look", decodeFiled(t, got.body).Text, "expected the line's text beside it")
 		})
 	}
@@ -229,7 +231,7 @@ func TestServer_New_starts_with_a_report_line_that_has_no_page_key(t *testing.T)
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, oldLine(1, "r1", "old")+oldLine(2, "r2", "older"))
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
@@ -259,7 +261,7 @@ func TestServer_a_report_can_be_fetched_by_id_and_survives_a_restart(t *testing.
 
 func TestServer_a_report_on_a_server_given_no_build_names_the_running_binary(t *testing.T) {
 	dir := t.TempDir()
-	l, err := log.Open(filepath.Join(dir, "log.jsonl"), func(int, int) {})
+	l, err := log.Open(filepath.Join(dir, "log.jsonl"), logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient,

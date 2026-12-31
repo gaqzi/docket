@@ -346,16 +346,8 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		line(5, "s1", logline.ActionLandTyped, `{}`),
 		posted(6, "s1", "story-1", `[`+ask("c2", "Which host?")+`]`),
 	}
-	const follows = `,"follows":"c1"`
-	// lacking is a line that lacks what its format says.
-	lacking := func(name, fields, extra, format, missing string) refusedLine {
-		return refusedLine{name, nil, askPosted(2, "c4", fields, extra), log.Invalid,
-			`data of asks.posted has the format "` + format + `" and no ` + missing}
-	}
 	cases := []refusedLine{
 		{"unknown action", nil, line(4, "s1", "card.exploded", `{}`), log.Invalid, `unknown action "card.exploded"`},
-		{"a report reviewed in an unknown format", []log.Line{reportFiled(2, "r1")}, line(4, "", logline.ActionReviewed, `{"id":"r1","format":"later","bead":"dk-7"}`),
-			log.Invalid, `data of report.reviewed has an unknown format "later"`},
 		{"data of the wrong shape", nil, line(4, "s1", "card.answered", `[1]`),
 			log.Invalid, wrongShape(t, "card.answered")},
 		{"answer for an unknown card", nil, answered(4, "c9", "8080"), log.NotFound, "unknown thread c9"},
@@ -369,23 +361,6 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 		{"a second send with nothing answered", sentCard, sent(4, "s1", "b2"), log.Conflict, "nothing to send"},
 		{"a complete hand-off after a card posted since the land", askedSinceLand, line(7, "s1", logline.ActionHandOffComplete, `{"handoff":"carry on"}`),
 			log.Conflict, "session s1 posted thread c2 since its land"},
-		{"asks of a format of a later docket", nil, askPosted(2, "c3", `"format":"kind-v9","kind":"bug"`, ""),
-			log.Invalid, `unknown asks.posted format "kind-v9"`},
-		{"asks of a null format", nil, askPosted(2, "c3", `"format":null,"kind":"bug"`, ""),
-			log.Invalid, "unknown asks.posted format null"},
-		{"asks of the format of a page's change", nil, askPosted(2, "c3", `"format":"change","kind":"bug"`, ""),
-			log.Invalid, `unknown asks.posted format "change"`},
-		lacking("the kind format with no kind", `"format":"kind"`, "", "kind", "kind"),
-		lacking("the kind-change format with no kind", `"format":"kind-change","change":"k1"`, "", "kind-change", "kind"),
-		lacking("the kind-change format with no change", `"format":"kind-change","kind":"bug"`, "", "kind-change", "change"),
-		lacking("the kind-follows format with no kind", `"format":"kind-follows"`, follows, "kind-follows", "kind"),
-		lacking("the kind-change-follows format with no kind", `"format":"kind-change-follows","change":"k1"`, follows, "kind-change-follows", "kind"),
-		lacking("the kind-change-follows format with no change", `"format":"kind-change-follows","kind":"bug"`, follows, "kind-change-follows", "change"),
-		lacking("the kind-follows format with no ask that follows", `"format":"kind-follows","kind":"bug"`, "", "kind-follows", "follows"),
-		lacking("the kind-change-follows format with no ask that follows", `"format":"kind-change-follows","kind":"bug","change":"k1"`, "", "kind-change-follows", "follows"),
-		lacking("the kind-topic format with no topic", `"format":"kind-topic","kind":"bug"`, "", "kind-topic", "topic"),
-		lacking("the kind-change-topic format with no change", `"format":"kind-change-topic","kind":"bug","topic":"dk-mt7"`, "", "kind-change-topic", "change"),
-		lacking("the kind-follows-topic format with no ask that follows", `"format":"kind-follows-topic","kind":"bug","topic":"dk-mt7"`, "", "kind-follows-topic", "follows"),
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -407,8 +382,8 @@ func TestState_Apply_refuses_a_line_that_does_not_fit_the_state(t *testing.T) {
 // error in the words of the toolchain's JSON package.
 func wrongShape(t *testing.T, action string) string {
 	t.Helper()
-	var keys map[string]jsontext.Value
-	err := json.Unmarshal([]byte(`[1]`), &keys)
+	var mark logline.Mark
+	err := json.Unmarshal([]byte(`[1]`), &mark)
 	require.Error(t, err, "expected a list not to decode into an object")
 	return "data of " + action + " is not valid: " + err.Error()
 }
@@ -723,7 +698,7 @@ func TestWithdrawn_encodes_its_cards_as_the_data_of_a_cards_withdrawn_line(t *te
 	raw, err := json.Marshal(logline.Withdrawn{Threads: []string{"c1", "c2"}}, logjson.Writing)
 	require.NoError(t, err, "expected the Withdrawn data to encode")
 	var got map[string]any
-	require.NoError(t, json.Unmarshal(raw, &got, logjson.Reading), "expected the data of the line to decode")
+	require.NoError(t, json.Unmarshal(raw, &got), "expected the data of the line to decode")
 
 	require.Equal(t, want, got, "expected the data of the line")
 	require.Equal(t, "cards.withdrawn", logline.ActionWithdrawn, "expected the action of the line")
@@ -911,27 +886,4 @@ func TestState_Apply_of_a_bead_prioritized_line_leaves_the_board_as_it_was_and_r
 	require.True(t, ok, "expected the line's change id to be remembered")
 	l.Data = []byte(`{"id":"al-1"}`)
 	require.Equal(t, l, marked, "expected the line, with what a resend is answered with, remembered for the change id")
-}
-
-func TestPostedMarkOf_gives_the_format_of_the_change_id_an_ask_that_follows_and_the_topic(t *testing.T) {
-	cases := []struct {
-		name  string
-		id    string
-		topic string
-		asks  []logline.Ask
-		want  logline.Mark
-	}{
-		{"no id and no follows", "", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind"}},
-		{"no id and a follows", "", "", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows"}},
-		{"an id and no follows", "k1", "", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change"}},
-		{"a topic, no id and no follows", "", "dk-mt7", []logline.Ask{{ID: "c2"}}, logline.Mark{Format: "kind-topic"}},
-		{"a topic, no id and a follows", "", "dk-mt7", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Format: "kind-follows-topic"}},
-		{"a topic, an id and no follows", "k1", "dk-mt7", []logline.Ask{{ID: "c2"}}, logline.Mark{Change: "k1", Format: "kind-change-topic"}},
-		{"a topic, an id and a follows", "k1", "dk-mt7", []logline.Ask{{ID: "c2", Follows: "c1"}}, logline.Mark{Change: "k1", Format: "kind-change-follows-topic"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			require.Equal(t, c.want, logline.PostedMarkOf(c.id, c.topic, c.asks), "expected the mark of the line")
-		})
-	}
 }

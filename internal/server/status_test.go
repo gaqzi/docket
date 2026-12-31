@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -35,7 +35,7 @@ func startOnLog(t *testing.T, logPath, sessions string) (*httptest.Server, *log.
 // startOnLogClocked is startOnLog for a test that moves the server's clock.
 func startOnLogClocked(t *testing.T, clk *testClock, logPath, sessions string) (*httptest.Server, *log.Log) {
 	t.Helper()
-	l, err := log.Open(logPath, func(int, int) {})
+	l, err := log.Open(logPath, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	srv := httptest.NewTestServer(t, nil)
 	h, err := server.New(l, clk, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient,
@@ -56,7 +56,7 @@ func statusLines(t *testing.T, l *log.Log) []statusLine {
 			continue
 		}
 		var data map[string]string
-		require.NoError(t, json.Unmarshal(line.Data, &data, logjson.Reading), "expected status data to be a JSON object of strings, got %s", line.Data)
+		require.NoError(t, json.Unmarshal(line.Data, &data), "expected status data to be a JSON object of strings, got %s", line.Data)
 		got = append(got, statusLine{Session: line.Session, Data: data})
 	}
 	return got
@@ -194,7 +194,7 @@ func TestBoard_lists_a_stopped_unit_of_a_remembered_project_after_a_restart_with
 	writeRecord(t, filepath.Join(project, ".dispatch/dk-9-x/work-status/dk-9"),
 		"version: 1\nunit: dk-9\nproject: "+project+"\nstanding: working\nstate: running\nsession: s-dead\nsession pid: "+dead+"\n")
 	logPath := filepath.Join(t.TempDir(), "log.jsonl")
-	l, err := log.Open(logPath, func(int, int) {})
+	l, err := log.Open(logPath, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	_, err = l.Append("s-dead", "status", map[string]string{"unit": "dk-9", "project": project, "standing": "working", "state": "running"})
 	require.NoError(t, err, "setup: log the earlier status line")

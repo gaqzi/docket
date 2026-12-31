@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -54,7 +55,7 @@ const promptly = 10 * time.Second
 // instead of hanging it.
 func startPromptly(t *testing.T, path string, limit time.Duration) *env {
 	t.Helper()
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")

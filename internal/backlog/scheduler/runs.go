@@ -70,7 +70,7 @@ func (rs *Runs) Projection() projection.Projection {
 	// Its first format is 2, as projection.Set.Load does not use one of format 1
 	// as it stands. Format 3 added Slots and format 4 Stories, so a file of an
 	// earlier one is read with none.
-	return projection.Projection{Name: "scheduler", Format: 4, Holds: &rs.kept, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "scheduler", Format: 5, Holds: &rs.kept, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionStatus: rs.kept.planStatus,
 		logline.ActionStarted: rs.kept.planSuccessor, logline.ActionLinked: rs.kept.planLinked,
 		logline.ActionSchedulerSwitched: rs.kept.planSwitched, logline.ActionSchedulerStarted: rs.kept.planStarted,

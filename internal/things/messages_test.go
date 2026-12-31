@@ -265,7 +265,7 @@ func afterLeavingAgain(t *testing.T, s *things.Things, _ []log.Line) (*things.Th
 func TestState_CheckMessage_after_a_session_left_and_runs_again(t *testing.T) {
 	t.Parallel()
 	const (
-		leftRemovedData = `s1 {"format":"removed","removed":true}`
+		leftRemovedData = `s1 {"removed":true}`
 		leftPlainData   = `s1 {}`
 	)
 	dismiss := removedCards(0, "s1", `[]`)
@@ -331,8 +331,8 @@ func TestState_NextBatch_gives_messages_and_answers_one_at_a_time_in_the_order_s
 
 	require.Equal(t, []session.Prompt{{ID: "b1", Text: "First", Kind: "message"}, {ID: "b2", Text: "c1: a\n"},
 		{ID: "b3", Text: "Second", Kind: "message"}}, batches, "expected each batch in the order sent")
-	require.Equal(t, []logline.Claimed{{Prompt: "b1", Format: "kind", Kind: "message"}, {Prompt: "b2"},
-		{Prompt: "b3", Format: "kind", Kind: "message"}}, data, "expected the claim of a message to name its kind")
+	require.Equal(t, []logline.Claimed{{Prompt: "b1", Kind: "message"}, {Prompt: "b2"},
+		{Prompt: "b3", Kind: "message"}}, data, "expected the claim of a message to name its kind")
 	require.True(t, s.Session.Knows("s1"), "expected s1 known, so that it is told there is nothing left")
 }
 
@@ -571,30 +571,6 @@ func TestState_DueClosing_leaves_the_tab_of_a_session_that_picked_up_a_message_s
 
 			require.Equal(t, c.due, isDue, "expected whether the close is due")
 			require.Equal(t, c.want, got, "expected the closing of s1")
-		})
-	}
-}
-
-func TestState_Apply_refuses_a_claim_or_message_line_of_a_format_it_cannot_read(t *testing.T) {
-	t.Parallel()
-	const notMessage = `data of batch.claimed has the format "kind"`
-	cases := []struct {
-		name, action, data, want string
-	}{
-		{"a format it does not know", logline.ActionClaimed, `{"batch":"b1","format":"nope"}`, `data of batch.claimed has an unknown format "nope"`},
-		{"the format of another line", logline.ActionClaimed, `{"batch":"b1","format":"change"}`, `data of batch.claimed has an unknown format "change"`},
-		{"the format kind with no kind", logline.ActionClaimed, `{"batch":"b1","format":"kind"}`, notMessage},
-		{"the format kind with another kind", logline.ActionClaimed, `{"batch":"b1","format":"kind","kind":"answers"}`, notMessage},
-		{"a message of a format it does not know", logline.ActionMessaged,
-			`{"change":"p1:1","format":"nope","session":"s1","batch":"b2","text":"Continue"}`, `data of session.messaged has an unknown format "nope"`},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, messaged(1, "s1", "b1", "Continue"))
-
-			err := s.Apply(line(2, "s1", c.action, c.data))
-
-			require.ErrorContains(t, err, c.want, "expected the line refused")
 		})
 	}
 }

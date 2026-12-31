@@ -5,6 +5,7 @@ package server_test
 
 import (
 	"bytes"
+	"docket/internal/log"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -15,8 +16,6 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"docket/internal/logjson"
 )
 
 const reportBuild = "abc123"
@@ -111,7 +110,7 @@ type filedData struct {
 func decodeFiled(t *testing.T, raw string) filedData {
 	t.Helper()
 	var d filedData
-	require.NoError(t, json.Unmarshal([]byte(raw), &d, logjson.Reading), "expected the report data to be JSON, got %q", raw)
+	require.NoError(t, json.Unmarshal([]byte(raw), &d, log.Old), "expected the report data to be JSON, got %q", raw)
 	return d
 }
 
@@ -138,7 +137,7 @@ func wantLine(id, text string, attachments ...string) map[string]any {
 	for i, a := range attachments {
 		names[i] = a
 	}
-	return map[string]any{"id": id, "text": text, "build": reportBuild, "attachments": names, "page": "folder", "pageCommit": "unknown", "format": "page-commit"}
+	return map[string]any{"id": id, "text": text, "build": reportBuild, "attachments": names, "page": "folder", "pageCommit": "unknown"}
 }
 
 // folderEntries lists the names inside one report's folder.

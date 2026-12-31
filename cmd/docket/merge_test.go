@@ -22,7 +22,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/logjson"
 	"docket/internal/testsetup"
 )
 
@@ -129,7 +128,7 @@ func mergeLines(t *testing.T, logFile string) []mergeLine {
 	var lines []mergeLine
 	for _, text := range readLogLines(t, logFile) {
 		var l mergeLine
-		require.NoError(t, json.Unmarshal([]byte(text), &l, logjson.Reading), "expected a JSON line, got %q", text)
+		require.NoError(t, json.Unmarshal([]byte(text), &l), "expected a JSON line, got %q", text)
 		lines = appendIfMerge(lines, l)
 	}
 	return lines
@@ -169,7 +168,7 @@ func TestDocket_lands_a_branch_a_session_hands_in_and_tells_it(t *testing.T) {
 	require.NoError(t, err, "expected script/test to have run")
 	require.Equal(t, seenByScript, string(seen), "expected script/test started without the dev shell's marks")
 	require.Equal(t, []mergeLine{
-		{"claude-1", "merge.requested", map[string]any{"change": "claude-1:1", "format": "change", "project": s.main, "branch": "fonts", "commit": commit}},
+		{"claude-1", "merge.requested", map[string]any{"change": "claude-1:1", "project": s.main, "branch": "fonts", "commit": commit}},
 		{"claude-1", "merge.landed", map[string]any{"project": s.main, "branch": "fonts", "commit": commit, "tests": 1.0}},
 		{"claude-1", "merge.finished", map[string]any{"project": s.main, "branch": "fonts", "push": "none", "batch": "b1", "text": text}},
 	}, mergeLines(t, logFile), "expected the three lines of the landing")

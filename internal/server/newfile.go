@@ -10,7 +10,6 @@ import (
 	"docket/internal/errout"
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/report"
 	"docket/internal/session"
@@ -92,7 +91,7 @@ func (s *server) logReviewed() error {
 		if !reviewed {
 			continue
 		}
-		if _, err := s.record("", logline.ActionReviewed, logline.Reviewed{ID: report, Format: logline.FormatOutcome, Bead: bead}); err != nil {
+		if _, err := s.record("", logline.ActionReviewed, logline.Reviewed{ID: report, Bead: bead}); err != nil {
 			return err
 		}
 	}
@@ -126,7 +125,7 @@ func (s *server) outsideLog(last log.Line, now time.Time) things.Outside {
 func (s *server) reviewOf(id string) (bead string, reviewed bool) {
 	data, ok := s.board.Report.Filed(id)
 	var filed logline.Filed
-	if !ok || json.Unmarshal(data, &filed, logjson.Reading) != nil || report.HidesReview(filed.Attachments) {
+	if !ok || json.Unmarshal(data, &filed) != nil || report.HidesReview(filed.Attachments) {
 		return "", false
 	}
 	return readReview(s.reportsDir, id)

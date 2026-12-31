@@ -369,7 +369,7 @@ func planAfterLand(l log.Line, kept *Kept) (func(), error) {
 		return func() {
 			kept.Land.Typed = 0
 			note := "landing called off: new thread " + d.Thread
-			if d.Format == logline.FormatCalledOffBranch {
+			if d.Branch != "" {
 				note = "landing called off: " + d.Branch + " is to land first"
 			}
 			kept.label(l.Seq, note)

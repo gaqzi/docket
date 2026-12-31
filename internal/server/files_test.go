@@ -43,7 +43,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
+	"docket/internal/logline"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -108,7 +108,7 @@ func startFilesOn(t *testing.T, srv *httptest.Server, timeout time.Duration, wra
 	require.NoError(t, os.WriteFile(gitLog, nil, 0o644), "expected the git log to be written")
 	sessions := filepath.Join(root, "sessions")
 	require.NoError(t, os.MkdirAll(sessions, 0o755), "expected the sessions directory to be made")
-	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
+	l, err := log.Open(filepath.Join(root, "log.jsonl"), logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}
@@ -363,14 +363,14 @@ func (f *fileEnv) countOpened() (int, error) {
 	n := 0
 	for text := range strings.SplitSeq(strings.TrimSuffix(string(raw), "\n"), "\n") {
 		var line logged
-		if err := json.Unmarshal([]byte(text), &line, logjson.Reading); err != nil {
+		if err := json.Unmarshal([]byte(text), &line); err != nil {
 			return n, fmt.Errorf("expected a JSON line, got %q: %w", text, err)
 		}
 		if line.Action != "file.opened" {
 			continue
 		}
 		var d openedData
-		if err := json.Unmarshal(line.Data, &d, logjson.Reading); err != nil {
+		if err := json.Unmarshal(line.Data, &d); err != nil {
 			return n, fmt.Errorf("expected file.opened data to be JSON, got %s: %w", line.Data, err)
 		}
 		n++
@@ -424,7 +424,7 @@ func (f *fileEnv) opened() []openedLine {
 			continue
 		}
 		var d openedData
-		require.NoError(f.t, json.Unmarshal(l.Data, &d, logjson.Reading), "expected file.opened data to be JSON, got %s", l.Data)
+		require.NoError(f.t, json.Unmarshal(l.Data, &d), "expected file.opened data to be JSON, got %s", l.Data)
 		out = append(out, openedLine{Session: l.Session, Data: d})
 	}
 	return out
@@ -1028,7 +1028,7 @@ func appendLines(t *testing.T, l *log.Log, entries ...logEntry) {
 func TestFiles_the_server_starts_on_a_log_holding_an_opened_file(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "log.jsonl")
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	posted := jsontext.Value(`{"project":"/work/shop","source":"story-1","briefing":"` + briefing + `","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],` +
 		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)

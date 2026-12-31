@@ -11,6 +11,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/logjson"
+	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -59,11 +60,11 @@ const (
 var newAt = time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC).In(time.FixedZone("", 2*60*60))
 
 // The line of the file that follows threeLines, started at newAt.
-const newLines = `{"seq":4,"at":"2026-12-18T09:00:00Z","session":"","action":"log.opened","data":{}}` + "\n"
+const newLines = `{"v":2,"seq":4,"at":"2026-12-18T09:00:00Z","session":"","action":"log.opened","data":{}}` + "\n"
 
 func openLog(t *testing.T, path string) *log.Log {
 	t.Helper()
-	l, err := log.Open(path, ignoreDropped)
+	l, err := log.Open(path, logline.Turn, ignoreDropped)
 	require.NoError(t, err, "expected the log to open")
 	return l
 }
@@ -86,7 +87,7 @@ func appendedText(t *testing.T, l *log.Log) (log.Line, string) {
 	require.NoError(t, err, "expected Append to succeed")
 	text, err := json.Marshal(line, logjson.Writing)
 	require.NoError(t, err, "expected the line to encode")
-	return line, string(text) + "\n"
+	return line, `{"v":2,` + string(text[1:]) + "\n"
 }
 
 func requireOwnerOnly(t *testing.T, path string) {
@@ -280,7 +281,7 @@ func TestLog_Start_mends_the_file_before_it_closes_it(t *testing.T) {
 			path := writeLogFile(t, c.content)
 			folder := filepath.Dir(path)
 			var dropped []droppedCall
-			l, err := log.Open(path, recordDropped(&dropped))
+			l, err := log.Open(path, logline.Turn, recordDropped(&dropped))
 			require.NoError(t, err, "setup: open the log")
 
 			startNew(t, l, firstClosed)

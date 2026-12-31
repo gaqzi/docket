@@ -11,7 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -95,7 +94,7 @@ func aRun(seq int, bead, tabLabel string, sessions ...string) scheduledRun {
 }
 
 func inFile(seq int, on bool, started []string, runs ...scheduledRun) schedulerFile {
-	return schedulerFile{Format: 4, Seq: seq, State: schedulerState{On: on, Started: started, Runs: runs}}
+	return schedulerFile{Format: 5, Seq: seq, State: schedulerState{On: on, Started: started, Runs: runs}}
 }
 
 func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
@@ -171,7 +170,7 @@ func TestState_the_scheduler_file_holds_what_the_lines_say(t *testing.T) {
 			s := apply(t, tt.lines...)
 
 			var got schedulerFile
-			require.NoError(t, json.Unmarshal(texts(t, s)["scheduler"], &got, logjson.Reading), "expected a scheduler.json")
+			require.NoError(t, json.Unmarshal(texts(t, s)["scheduler"], &got), "expected a scheduler.json")
 
 			require.Equal(t, tt.want, got, "expected scheduler.json as the lines say")
 		})

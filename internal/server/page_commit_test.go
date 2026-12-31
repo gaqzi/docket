@@ -17,13 +17,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
 // startAtCommit starts a server on the log at path whose build label is commit.
 func startAtCommit(t *testing.T, path, commit string) *env {
 	t.Helper()
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")
@@ -129,7 +130,7 @@ func TestServer_a_report_from_a_page_older_than_the_server_names_both_commits(t 
 			got := e.fileReport(text("cards jump"), page(tt.sent(t, e.getBoard("", "").etag)))
 
 			e.requireJSON(`{"id":"r1"}`, got, 200)
-			want := map[string]any{"id": "r1", "text": "cards jump", "build": "def456", "pageCommit": "abc123", "attachments": []any{}, "page": "folder", "format": "page-commit"}
+			want := map[string]any{"id": "r1", "text": "cards jump", "build": "def456", "pageCommit": "abc123", "attachments": []any{}, "page": "folder"}
 			require.Equal(t, want, e.lastData(), "expected the line to hold the page's commit beside the server's")
 			require.Equal(t, decodeMap(t, tt.want), e.storedPage("r1"), "expected page.json to hold no commit")
 		})
@@ -148,7 +149,7 @@ func TestServer_a_report_resent_after_its_reply_was_lost_is_recorded_once_with_i
 
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	require.Len(t, e.logged(), 1, "expected one report line")
-	want := map[string]any{"id": "r1", "text": "cards jump", "build": "def456", "pageCommit": "abc123", "attachments": []any{}, "page": "folder", "change": "p1:r1", "format": "page-commit-change"}
+	want := map[string]any{"id": "r1", "text": "cards jump", "build": "def456", "pageCommit": "abc123", "attachments": []any{}, "page": "folder", "change": "p1:r1"}
 	require.Equal(t, want, e.lastData(), "expected the line with its change and the page's commit")
 }
 

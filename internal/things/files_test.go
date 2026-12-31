@@ -188,10 +188,16 @@ func asText(files map[string][]byte) map[string]string {
 	for name, text := range files {
 		got[name] = string(text)
 	}
-	// Format 5 of sessions.json adds only a field that is left out when empty, so
-	// a sample of format 4 compares as one of today.
-	if text, ok := got["sessions"]; ok {
-		got["sessions"] = strings.Replace(text, `{"format":5,`, `{"format":4,`, 1)
+	return got
+}
+
+// asValues is what the state files say, whatever their formats: a sample of an
+// older format compares with what is written today.
+func asValues(t *testing.T, files map[string][]byte) map[string]string {
+	t.Helper()
+	got := map[string]string{}
+	for name, text := range files {
+		got[name] = values(t, text, "")
 	}
 	return got
 }
@@ -202,11 +208,12 @@ func asText(files map[string][]byte) map[string]string {
 // are from before costs.json, transcripts.json and merge.json, so those and the
 // lines that change them are left out.
 // one-scheduler-3 and two-scheduler-3 are one and two with scheduler.json in
-// format 3, the folders ending in scheduler-4 are them in format 4, and those
-// ending in sessions-5 have sessions.json in format 5 too.
+// format 3, the folders ending in scheduler-4 are them in format 4, those ending
+// in sessions-5 have sessions.json in format 5 too, and those ending in
+// sessions-6 have every file in the formats of lines of version 2.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
 	t.Parallel()
-	folders := []string{"testdata/two-days/one-sessions-5", "testdata/two-days/two-sessions-5"}
+	folders := []string{"testdata/two-days/one-sessions-6", "testdata/two-days/two-sessions-6"}
 	for i, tt := range twoDaysBeforeTrends() {
 		t.Run(tt.name, func(t *testing.T) {
 			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
@@ -342,7 +349,7 @@ func TestState_Apply_takes_the_session_of_a_line_as_it_reads_back_from_a_file(t 
 	raw, err := json.Marshal(marked, logjson.Writing)
 	require.NoError(t, err, "setup: encode the line")
 	var readBack log.Line
-	require.NoError(t, json.Unmarshal(raw, &readBack, logjson.Reading), "setup: read the line back")
+	require.NoError(t, json.Unmarshal(raw, &readBack), "setup: read the line back")
 	want := apply(t, asked(1, "s1", "c1"), readBack)
 
 	got := apply(t, asked(1, "s1", "c1"), marked)
@@ -451,28 +458,6 @@ func TestState_Apply_keeps_that_a_session_left_removed_by_its_line_alone(t *test
 	}
 }
 
-func TestState_Apply_refuses_a_session_left_line_of_a_format_it_cannot_read(t *testing.T) {
-	t.Parallel()
-	const noRemoved = `data of session.left has the format "removed" and no removed`
-	tests := []struct {
-		name, data, want string
-	}{
-		{"a format it does not know", `{"format":"nope"}`, `data of session.left has an unknown format "nope"`},
-		{"the format of another line", `{"format":"change"}`, `data of session.left has an unknown format "change"`},
-		{"the format removed with no removed", `{"format":"removed"}`, noRemoved},
-		{"the format removed with removed false", `{"format":"removed","removed":false}`, noRemoved},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			s := apply(t, said(1, "s1", `{"status":"idle"}`))
-
-			err := s.Apply(line(2, "s1", logline.ActionSessionLeft, tt.data))
-
-			require.ErrorContains(t, err, tt.want, "expected the line refused")
-		})
-	}
-}
-
 func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t *testing.T) {
 	t.Parallel()
 	good := texts(t, apply(t, everyAction()...))
@@ -485,16 +470,16 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 	}{
 		{"an empty one", "answers", "", []string{"answers.json is missing or empty"}, ""},
 		{"one cut off", "notifications", string(good["notifications"][:50]), []string{"notifications.json is not whole JSON"}, ""},
-		{"one that stops before the line asked for", "units", `{"format":2,"seq":2,"state":{"Statuses":{}}}`, nil, ""},
-		{"one of a later docket", "reports", `{"format":4,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 4"},
-		{"answers of a later docket", "answers", `{"format":4,"seq":90,"state":{}}`, nil, "answers.json has the unknown format 4"},
-		{"one with a field docket does not know", "notifications", `{"format":2,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
-		{"one whose state is null", "answers", `{"format":3,"seq":` + at + `,"state":null}`, nil, "answers.json does not hold what docket keeps in it"},
+		{"one that stops before the line asked for", "units", `{"format":3,"seq":2,"state":{"Statuses":{}}}`, nil, ""},
+		{"one of a later docket", "reports", `{"format":5,"seq":90,"state":{}}`, nil, "reports.json has the unknown format 5"},
+		{"answers of a later docket", "answers", `{"format":5,"seq":90,"state":{}}`, nil, "answers.json has the unknown format 5"},
+		{"one with a field docket does not know", "notifications", `{"format":3,"seq":` + at + `,"state":{"private":"abc","Later":1}}`, nil, "notifications.json does not hold what docket keeps in it"},
+		{"one whose state is null", "answers", `{"format":4,"seq":` + at + `,"state":null}`, nil, "answers.json does not hold what docket keeps in it"},
 		{"the feed's empty", "feed", "", []string{"feed.json is missing or empty"}, ""},
 		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
-		{"the feed of a later docket", "feed", `{"format":3,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 3"},
-		{"the merge queue of a later docket", "merge", `{"format":5,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 5"},
-		{"the sessions of a later docket", "sessions", `{"format":6,"seq":90,"state":{}}`, nil, "sessions.json has the unknown format 6"},
+		{"the feed of a later docket", "feed", `{"format":4,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 4"},
+		{"the merge queue of a later docket", "merge", `{"format":6,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 6"},
+		{"the sessions of a later docket", "sessions", `{"format":7,"seq":90,"state":{}}`, nil, "sessions.json has the unknown format 7"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
@@ -573,7 +558,7 @@ func TestLoad_reads_the_state_files_of_the_second_format(t *testing.T) {
 	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "answers")
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
@@ -605,7 +590,7 @@ func TestLoad_reads_the_state_files_of_the_third_format(t *testing.T) {
 	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "scheduler")
 	delete(wantTexts, "feed")
@@ -635,7 +620,7 @@ func TestLoad_reads_the_state_files_with_the_scheduler(t *testing.T) {
 	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "sessions")
 	delete(wantTexts, "feed")
 	delete(wantTexts, "costs")
@@ -668,7 +653,7 @@ func TestLoad_reads_the_state_files_with_a_renamed_session(t *testing.T) {
 	got, _, err := loadBoard(sample, 0, want.Seq())
 
 	require.NoError(t, err, "expected the sample to be read")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "feed")
 	delete(wantTexts, "costs")
 	delete(wantTexts, "transcripts")
@@ -702,7 +687,7 @@ func TestLoad_reads_the_state_files_with_the_feed(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "reports")
 	delete(wantTexts, "costs")
 	delete(wantTexts, "transcripts")
@@ -740,7 +725,7 @@ func TestLoad_reads_the_state_files_with_the_reports_in_beads(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "costs")
 	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
@@ -783,7 +768,7 @@ func TestLoad_reads_the_state_files_with_the_trends(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "scheduler")
 	delete(sampleTexts, "scheduler")
 	delete(wantTexts, "merge")
@@ -811,7 +796,7 @@ func TestLoad_reads_the_state_files_with_the_number_of_slots(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "merge")
 	delete(wantTexts, "costs")
 	delete(wantTexts, "transcripts")
@@ -840,7 +825,7 @@ func TestLoad_reads_the_state_files_with_branches_that_wait(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "costs")
 	delete(wantTexts, "transcripts")
 	delete(sampleTexts, "trends")
@@ -870,7 +855,7 @@ func TestLoad_reads_the_state_files_with_a_story_run(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "costs")
 	delete(wantTexts, "transcripts")
 	delete(sampleTexts, "trends")
@@ -901,7 +886,7 @@ func TestLoad_reads_the_state_files_with_the_costs(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "transcripts")
 	delete(wantTexts, "merge")
 	delete(sampleTexts, "merge")
@@ -947,7 +932,7 @@ func TestLoad_reads_the_state_files_with_the_transcripts(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "merge")
 	delete(sampleTexts, "merge")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but merge.json in the shape of the sample")
@@ -973,7 +958,7 @@ func TestLoad_reads_the_state_files_with_a_branch_that_landed(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	wantTexts, sampleTexts := asText(texts(t, want)), asText(sample)
+	wantTexts, sampleTexts := asValues(t, texts(t, want)), asValues(t, sample)
 	delete(wantTexts, "merge")
 	delete(sampleTexts, "merge")
 	require.Equal(t, wantTexts, sampleTexts, "expected today's state files but merge.json in the shape of the sample")
@@ -996,7 +981,7 @@ func TestLoad_reads_the_state_files_with_the_sessions_whose_branches_changed(t *
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	require.Equal(t, asValues(t, texts(t, want)), asValues(t, sample), "expected today's state files in the shape of the sample")
 	require.True(t, got.Merge.ChangedAfter("s2", n+2), "expected cart's hand-in to be kept")
 }
 
@@ -1023,8 +1008,26 @@ func TestLoad_reads_the_state_files_with_a_branch_handed_in_while_landing(t *tes
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
-	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files in the shape of the sample")
+	require.Equal(t, asValues(t, texts(t, want)), asValues(t, sample), "expected today's state files in the shape of the sample")
 	require.Equal(t, "menu", got.Landing.NewBranch("s90"), "expected the branch handed in since s90 asked to land")
+}
+
+// state-17 was written by the docket that first wrote lines of version 2, of the
+// lines of state-16. It is never changed either.
+func TestLoad_reads_the_state_files_of_lines_of_version_2(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-17")
+	want := apply(t, linesWithAHandInWhileLanding()...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files byte for byte")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
 }
 
 // transcribed is the line at seq that tells of a session and its agent.
@@ -1135,7 +1138,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-16/fields.txt")
+	want := linesOf(t, "testdata/state-17/fields.txt")
 
 	got := stateFields(things.New())
 
@@ -1178,7 +1181,7 @@ func TestState_Leaving_is_what_is_gone_with_nothing_open(t *testing.T) {
 		{"one docket is typing a land into", started[:3], outside{landing: []string{"s6"}}, []string{}},
 		{"one docket is restarting", append(slices.Clone(started), complete(5, "s6", "go on"), opening(6, "s6", "dk-10")), outside{}, []string{}},
 		{"one whose restart failed", failed, outside{}, []string{}},
-		{"one whose restart failed, removed by the owner", append(slices.Clone(failed), removed(8, "s6")), outside{}, []string{left + ` {"format":"removed","removed":true}`}},
+		{"one whose restart failed, removed by the owner", append(slices.Clone(failed), removed(8, "s6")), outside{}, []string{left + ` {"removed":true}`}},
 		{"one removed by the owner, asked to land again, that docket is landing", append(slices.Clone(failed), removed(8, "s6"), requested(9, "s6")),
 			outside{landing: []string{"s6"}}, []string{}},
 		{"files that cannot tell, and no end logged", onBoard, outside{blind: true}, []string{}},

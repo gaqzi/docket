@@ -19,7 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -199,7 +199,7 @@ func TestServer_New_refuses_a_log_line_it_cannot_apply(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	line := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"s1","action":"card.exploded","data":{}}` + "\n"
 	require.NoError(t, os.WriteFile(path, []byte(line), 0o600), "expected the log to be written")
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
@@ -220,11 +220,11 @@ func TestServer_posting_asks_logs_the_whole_call_and_later_logs_card_later(t *te
 	lines := e.logged()
 	require.Len(t, lines, 2, "expected two log lines")
 	var gotPosted, wantPosted, gotLater any
-	require.NoError(t, json.Unmarshal(lines[0].Data, &gotPosted, logjson.Reading), "expected the asks.posted data to be JSON")
-	require.NoError(t, json.Unmarshal([]byte(`{"format":"kind","project":"/work/shop","source":"story-1","kind":"story","briefing":"the server story; the docs carry on","asks":[`+
+	require.NoError(t, json.Unmarshal(lines[0].Data, &gotPosted), "expected the asks.posted data to be JSON")
+	require.NoError(t, json.Unmarshal([]byte(`{"project":"/work/shop","source":"story-1","kind":"story","briefing":"the server story; the docs carry on","asks":[`+
 		`{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]},`+
 		`{"id":"c2","question":"Which host?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`), &wantPosted), "expected the wanted data to be JSON")
-	require.NoError(t, json.Unmarshal(lines[1].Data, &gotLater, logjson.Reading), "expected the card.later data to be JSON")
+	require.NoError(t, json.Unmarshal(lines[1].Data, &gotLater), "expected the card.later data to be JSON")
 	require.Equal(t, "asks.posted", lines[0].Action, "expected the first line's action")
 	require.Equal(t, "s1", lines[0].Session, "expected the first line's session")
 	require.Equal(t, wantPosted, gotPosted, "expected the asks.posted data with briefing and every ask field")
@@ -362,7 +362,7 @@ func TestServer_undo_restores_the_last_pick_names_the_card_and_logs_card_undone_
 	require.Len(t, logs, before+1, "expected one line added by the undo")
 	last := logs[len(logs)-1]
 	var data map[string]string
-	require.NoError(t, json.Unmarshal(last.Data, &data, logjson.Reading), "expected JSON data, got %q", last.Data)
+	require.NoError(t, json.Unmarshal(last.Data, &data), "expected JSON data, got %q", last.Data)
 	type line struct {
 		Seq     int
 		Session string

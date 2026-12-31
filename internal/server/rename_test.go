@@ -78,7 +78,7 @@ func TestServer_a_rename_is_answered_as_done_and_logged_with_its_trimmed_name(t 
 			e.requireJSON(`{}`, got, 200)
 			require.Equal(t, "2", seq, "Docket-Seq of the rename's line")
 			require.Equal(t, []loggedLine{{"p1", "session.renamed",
-				map[string]any{"change": "p1:2", "format": "change", "session": "s1", "name": tt.want}}},
+				map[string]any{"change": "p1:2", "session": "s1", "name": tt.want}}},
 				e.newLines(lines), "the one line of the rename")
 		})
 	}
@@ -611,7 +611,7 @@ func TestServer_a_log_of_older_lines_and_a_renamed_one_starts_with_the_name_to_g
 		{"s1", "session.state", `{"status":"idle","project":"/work/shop"}`},
 		{"s1", "session.named", `{"name":"` + tabLabelName + `"}`},
 		askRow("c1"),
-		{"p1", "session.renamed", `{"change":"p1:1","format":"change","session":"s1","name":"` + chosen + `"}`},
+		{"p1", "session.renamed", `{"change":"p1:1","session":"s1","name":"` + chosen + `"}`},
 	}))
 	e := start(t, path)
 

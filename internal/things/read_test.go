@@ -19,7 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/things"
 )
@@ -54,7 +53,7 @@ func valuesRead(t *testing.T, path string) string {
 		if !strings.HasPrefix(text, `{"seq"`) {
 			continue
 		}
-		l, err := log.ReadLine([]byte(text))
+		l, _, err := log.ReadLine([]byte(text), logline.Turn)
 		require.NoError(t, err, "expected the line %s to be read", text)
 		fmt.Fprintf(&out, "%d %s %q %s %s\n", l.Seq, l.At.Format(time.RFC3339Nano), l.Session, l.Action, values(t, l.Data, l.Action))
 		if err := board.Apply(l); err != nil {
@@ -74,7 +73,7 @@ func valuesRead(t *testing.T, path string) string {
 func values(t *testing.T, text []byte, action string) string {
 	t.Helper()
 	var read any
-	require.NoError(t, json.Unmarshal(text, &read, logjson.Reading), "expected %s to decode", text)
+	require.NoError(t, json.Unmarshal(text, &read), "expected %s to decode", text)
 	kept := ""
 	if action == logline.ActionRemoved {
 		kept = "cards"

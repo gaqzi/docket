@@ -211,15 +211,12 @@ func BeginsWait(state logline.SessionState, waiting, off bool) bool {
 
 // LoggedState is the log data for a state that follows held, the zero value for a
 // session with no state yet. A message equal to the held one is only marked.
-// The format and the marks are docket's own, never the session's.
+// The marks are docket's own, never the session's.
 func LoggedState(held, state logline.SessionState) logline.SessionStateLine {
 	line := logline.SessionStateLine{SessionState: state}
 	if state.LastMessage != "" && state.LastMessage == held.LastMessage {
 		line.LastMessage = ""
 		line.SameMessage = true
-	}
-	if state.LastPrompt != "" {
-		line.Format = logline.FormatPrompt
 	}
 	if state.LastPrompt != "" && state.LastPrompt == held.LastPrompt {
 		line.LastPrompt = ""

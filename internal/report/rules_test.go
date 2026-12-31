@@ -34,16 +34,16 @@ func requireInvalid(t *testing.T, err error) {
 // reviewed is the line that says the report went into the bead, none for a
 // dropped one.
 func reviewed(seq int, id, bead string) log.Line {
-	return line(seq, "", logline.ActionReviewed, `{"id":"`+id+`","format":"outcome","bead":"`+bead+`"}`)
+	return line(seq, "", logline.ActionReviewed, `{"id":"`+id+`","bead":"`+bead+`"}`)
 }
 
 func TestReports_Filed_returns_the_data_in_canonical_form(t *testing.T) {
 	r := apply(t, line(1, "p1", logline.ActionReportFiled, `{ "id": "r1",  "text": "a < b" }`))
-	canonical := `{"id":"r1","text":"a \u003c b"}`
+	canonical := `{"id":"r1","text":"a < b"}`
 
 	got, _ := r.Filed("r1")
 
-	require.Equal(t, canonical, string(got), "expected Filed to return the data as json.Marshal writes it")
+	require.Equal(t, canonical, string(got), "expected Filed to return the data as docket writes it")
 }
 
 func TestReports_a_reports_recovered_line_with_data_that_is_no_object_is_refused(t *testing.T) {
@@ -88,7 +88,7 @@ func TestReports_a_line_with_data_it_cannot_read_is_refused_and_changes_nothing(
 		name, action, data string
 	}{
 		{name: "filed with a number for a text", action: logline.ActionReportFiled, data: `{"id":"r3","text":5}`},
-		{name: "reviewed with a number for a format", action: logline.ActionReviewed, data: `{"id":"r1","bead":"dk-8","format":5}`},
+		{name: "reviewed with a number for a bead", action: logline.ActionReviewed, data: `{"id":"r1","bead":5}`},
 		{name: "closed with a number for a bead", action: logline.ActionReportClosed, data: `{"id":"r2","bead":5}`},
 		{name: "recovered with a number for a text", action: logline.ActionReportRecovered, data: `{"id":"r4","bead":"dk-8","text":5}`},
 	}

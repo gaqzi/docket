@@ -99,7 +99,7 @@ func seenReviewed(id string) row {
 }
 
 func wentInto(id, bead string) row {
-	return row{"", "report.reviewed", `{"id":"` + id + `","format":"outcome","bead":"` + bead + `"}`}
+	return row{"", "report.reviewed", `{"id":"` + id + `","bead":"` + bead + `"}`}
 }
 
 // inBead is a report filed and gone into the bead.
@@ -132,13 +132,13 @@ func TestServer_takes_a_report_as_reviewed_only_on_an_outcome_in_its_reviewed_fi
 	tests := []struct {
 		name, content, lines, listed string
 	}{
-		{"a bead", "dk-7\n", `[{"id":"r1","format":"outcome","bead":"dk-7"}]`,
+		{"a bead", "dk-7\n", `[{"id":"r1","bead":"dk-7"}]`,
 			`[{"id":"r1","at":1773136800000,"text":"The total is off","bead":"dk-7"}]`},
-		{"dropped", "dropped: no longer needed\n", `[{"id":"r1","format":"outcome"}]`, `[]`},
+		{"dropped", "dropped: no longer needed\n", `[{"id":"r1"}]`, `[]`},
 		{"nothing yet", "", `[]`, unhandled},
 		{"no outcome", "soon\n", `[]`, unhandled},
 		{"dropped with no why", "dropped:\n", `[]`, unhandled},
-		{"an outcome of 1 MiB with its newline", "dropped: " + strings.Repeat("x", 1<<20-10) + "\n", `[{"id":"r1","format":"outcome"}]`, `[]`},
+		{"an outcome of 1 MiB with its newline", "dropped: " + strings.Repeat("x", 1<<20-10) + "\n", `[{"id":"r1"}]`, `[]`},
 		{"an outcome of 1 MiB and one byte", "dropped: " + strings.Repeat("x", 1<<20-9) + "\n", `[]`, unhandled},
 	}
 	for _, tt := range tests {
@@ -166,7 +166,7 @@ func TestServer_takes_a_report_as_reviewed_whose_line_has_a_name_twice_and_a_byt
 
 	e.listedReports()
 
-	require.JSONEq(t, `[{"id":"r1","format":"outcome","bead":"dk-7"}]`, e.dataOf("report.reviewed"), "expected the report.reviewed line")
+	require.JSONEq(t, `[{"id":"r1","bead":"dk-7"}]`, e.dataOf("report.reviewed"), "expected the report.reviewed line")
 }
 
 func TestServer_lists_the_reports_of_a_log_with_old_and_new_lines_also_after_a_new_file(t *testing.T) {
@@ -175,7 +175,7 @@ func TestServer_lists_the_reports_of_a_log_with_old_and_new_lines_also_after_a_n
 		reportRow("r1", "The total is off"), reportRow("r2", "The row is cut"), reportRow("r3", "The tab is blank"),
 		reportRow("r4", "The key is dead"), reportRow("r5", "The font is small"), reportRow("r6", "The list jumps"),
 		seenReviewed("r1"), seenReviewed("r2"), wentInto("r3", "dk-abc3"),
-		row{"", "report.reviewed", `{"id":"r4","format":"outcome"}`},
+		row{"", "report.reviewed", `{"id":"r4"}`},
 		wentInto("r5", "dk-abc5"), row{"", "report.closed", `{"id":"r5","bead":"dk-abc5"}`},
 		row{"", "report.recovered", `{"id":"r1","at":"2026-03-01T09:00:00Z","text":"The total is off","files":["shot.png"],"bead":"dk-abc1"}`},
 		row{"", "report.recovered", `{"id":"r2","bead":"dk-abc2"}`},

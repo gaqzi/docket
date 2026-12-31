@@ -16,7 +16,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 
 	"github.com/stretchr/testify/require"
 )
@@ -41,7 +40,7 @@ func (f tracedFolder) Write(name string, text []byte) error {
 	var file struct {
 		Seq int `json:"seq"`
 	}
-	if err := json.Unmarshal(text, &file, logjson.Reading); err != nil {
+	if err := json.Unmarshal(text, &file); err != nil {
 		f.t.Errorf("expected a state file of %s: %v", name, err)
 	}
 	*f.trace = append(*f.trace, fmt.Sprintf("write %s@%d", name, file.Seq))
@@ -201,7 +200,7 @@ func TestKeeper_Written_goes_on_in_a_new_file_with_new_things(t *testing.T) {
 		Now:    nextDay,
 		Keeper: k.applied[1],
 		Bell:   stateFile(3, "[1,2]") + "\n",
-		Gong:   stateFile(3, "null") + "\n",
+		Gong:   stateFile(3, "[]") + "\n",
 	}}, seen, "expected Started to find the new things kept and saved")
 	require.Same(t, k.applied[1], seen[0].Keeper, "expected the very things last given to Applied")
 	require.Equal(t, 1, k.asked, "expected the time asked once")

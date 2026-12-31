@@ -162,7 +162,7 @@ func TestLoad_takes_a_scheduler_file_with_a_run_that_is_not_whole_as_damaged(t *
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			files := maps.Clone(good)
-			files["scheduler"] = []byte(`{"format":2,"seq":1,"state":{"On":true,"Started":` + tt.started + `,"Runs":[` + tt.runs + `]}}`)
+			files["scheduler"] = []byte(`{"format":5,"seq":1,"state":{"On":true,"Started":` + tt.started + `,"Runs":[` + tt.runs + `]}}`)
 			_, set := newSet()
 
 			usable, damaged, err := set.Load(files, 0, 1)
@@ -203,17 +203,17 @@ func TestRuns_Slots_is_the_number_the_owner_set_cut_to_the_cores(t *testing.T) {
 }
 
 // A docket from before the owner could set the number of slots wrote format 2.
-func TestLoad_reads_a_scheduler_file_of_format_2_as_it_stands_with_no_number_set(t *testing.T) {
+func TestLoad_reads_a_scheduler_file_of_format_2_with_no_number_set(t *testing.T) {
 	t.Parallel()
 	rs, set := newSet()
 	files := map[string][]byte{"scheduler": []byte(`{"format":2,"seq":1,"state":{"On":true,"Started":null,"Runs":null}}`)}
 
-	// Read from line 1 on, so a file that had to be built again would not be usable.
-	usable, damaged, err := set.Load(files, 1, 1)
+	// Read from line 0, as the copy from the start of a log file is.
+	usable, damaged, err := set.Load(files, 0, 1)
 
 	require.NoError(t, err, "expected the file to be read")
 	require.Empty(t, damaged, "expected the file to be whole")
-	require.True(t, usable, "expected the file used as it stands")
+	require.True(t, usable, "expected the copy used")
 	require.True(t, rs.On(), "expected the scheduler on as the file says")
 	require.Equal(t, 8, rs.Slots(8, 16), "expected no number set")
 }

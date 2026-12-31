@@ -17,7 +17,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 )
 
@@ -34,7 +33,7 @@ func New() *Reports {
 
 // Projection returns what the Reports takes of the log, and its state file.
 func (r *Reports) Projection() projection.Projection {
-	return projection.Projection{Name: "reports", Format: 3, Holds: &r.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "reports", Format: 4, Older: olderState, Holds: &r.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, log.ActionStarted: r.file.planLogStarted,
 		logline.ActionReportFiled: r.file.planFiled, logline.ActionReviewed: r.file.planReviewed,
 		logline.ActionReportClosed: r.file.planClosed, logline.ActionReportRecovered: r.file.planRecovered,
@@ -171,7 +170,7 @@ func (r *Reports) Filed(id string) (jsontext.Value, bool) {
 func (r *Reports) FiledWith(change string) (log.Line, bool) {
 	for _, l := range r.file.Open {
 		var mark logline.Mark
-		if change != "" && json.Unmarshal(l.Data, &mark, logjson.Reading) == nil && mark.Change == change {
+		if change != "" && json.Unmarshal(l.Data, &mark) == nil && mark.Change == change {
 			return l, true
 		}
 	}

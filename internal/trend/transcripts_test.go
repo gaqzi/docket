@@ -12,7 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/trend"
 )
@@ -43,7 +42,7 @@ func TestTrends_TranscriptsProjection_is_the_state_file_transcripts_of_the_trans
 	got := trend.New().TranscriptsProjection()
 
 	require.Equal(t, "transcripts", got.Name, "expected the name of the state file")
-	require.Equal(t, 2, got.Format, "expected no format that is built again from the log")
+	require.Equal(t, 3, got.Format, "expected no format that is built again from the log")
 	require.True(t, got.Added, "expected a docket from before the file to have left it out")
 	require.Equal(t, []string{log.ActionOpened, logline.ActionTranscriptsCost}, slices.Sorted(maps.Keys(got.Takes)), "expected the kinds of line taken")
 }
@@ -70,7 +69,7 @@ func TestTrends_state_file_of_the_transcripts_is_read_back_as_it_was_written(t *
 	loggedTranscripts(t, written, transcriptsOf("/work/shop", entry("s1", "s1", "", "3", "100")))
 	read := trend.New().TranscriptsProjection()
 
-	err := json.Unmarshal([]byte(held(t, written.TranscriptsProjection())), read.Holds, logjson.Reading)
+	err := json.Unmarshal([]byte(held(t, written.TranscriptsProjection())), read.Holds)
 
 	require.NoError(t, err, "expected the state file to be read")
 	require.JSONEq(t, held(t, written.TranscriptsProjection()), held(t, read), "expected all that was written")

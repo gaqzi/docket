@@ -18,6 +18,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -43,7 +44,7 @@ func daily(path string) server.Option {
 // the time by clk.
 func startDaily(t *testing.T, path string, clk *testClock, opts ...server.Option) *env {
 	t.Helper()
-	l, err := log.Open(path, func(int, int) {})
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	reports := filepath.Join(filepath.Dir(path), "reports")

@@ -126,12 +126,12 @@ func TestSet_Files_writes_the_parts_of_a_file_together_with_the_seq_of_its_last_
 		{
 			"only the first part has changed",
 			[]log.Line{lineOf(5, rung)},
-			written{"tower", 5, `{"format":2,"seq":5,"state":{"bell":[5],"gong":null}}` + "\n"},
+			written{"tower", 5, `{"format":2,"seq":5,"state":{"bell":[5],"gong":[]}}` + "\n"},
 		},
 		{
 			"only the second part has changed",
 			[]log.Line{lineOf(5, struck)},
-			written{"tower", 5, `{"format":2,"seq":5,"state":{"bell":null,"gong":[5]}}` + "\n"},
+			written{"tower", 5, `{"format":2,"seq":5,"state":{"bell":[],"gong":[5]}}` + "\n"},
 		},
 		{
 			"the last line changed the first part alone",

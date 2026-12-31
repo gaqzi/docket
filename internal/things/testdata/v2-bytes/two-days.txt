@@ -1,0 +1,371 @@
+{"v":2,"seq":1,"at":"2026-12-25T10:01:00Z","session":"","action":"log.opened","data":{}}
+  answers.json ce3d50ed3c2574405a7a37c1971cd69e8f8a5e0957c8bcef39a2e1c29a714da8
+  costs.json c93d8a5e3d0cfecaca6b45a2d703ce9a6daf982cdab756e0c6fdb6d294795142
+  feed.json 83fc98aa4c1bfebe3c7540e328da15f0b5d25e9f0dfcc07858ff8a7dbba30369
+  merge.json c7758cfaa4a94fc509270d3ae47684f4624d5ad1111f5d7b0b4a48eff325454a
+  notifications.json cbf6820f239ca4b58e08b919fa17aff6354d1b628a69f8bdfeb972164e674893
+  reports.json 9de320065dc21b3e8ce4c59ec4419b1d66fb273f6788b79ee1a76c81a001be81
+  resends.json ee1272eb556fa41216cc327de22c8d446488660cf1bf4592b79323a692ab782f
+  scheduler.json 915c8c059cc546ed3f93def01ba65b796f582c51daa62b5d3bba68db9908e506
+  sessions.json 9dfda43c93b9f7bf252574d2ced23e21ae3362befba2f0fc7c1a985e739096ce
+  transcripts.json c93d8a5e3d0cfecaca6b45a2d703ce9a6daf982cdab756e0c6fdb6d294795142
+  units.json cf929f6fcf6ca17bc8ba3daf656dd79adfdbe432a99e6bf31fd715b99789b8f8
+{"v":2,"seq":2,"at":"2026-12-25T10:02:00Z","session":"docket","action":"notifications.keys","data":{"private":"abc"}}
+  notifications.json a4fd9e39c6495f2142a118cd99444db45c356acf8c38ccc9579be91cebe65afd
+{"v":2,"seq":3,"at":"2026-12-25T10:03:00Z","session":"p1","action":"notifications.on","data":{"host":"docket","endpoint":"https://push.example/a","p256dh":"p","auth":"a"}}
+  notifications.json eb354201534ae1e74e1c79c4187c47347db21125ffed7845d6fca8327fef8897
+{"v":2,"seq":4,"at":"2026-12-25T10:04:00Z","session":"p1","action":"notifications.off","data":{"endpoint":"https://push.example/a"}}
+  notifications.json a4b6e28edbb4d6fd98de9b5b2ffec4c40b2f121a81cb9e8464095f5f8dc1ddb7
+{"v":2,"seq":5,"at":"2026-12-25T10:05:00Z","session":"docket","action":"notifications.forgotten","data":{"endpoint":"https://push.example/a"}}
+  notifications.json 41ab1780ff7932419bcdc97ad3445225c7b52ac81c232b955d1d8fa1cc6a48f3
+{"v":2,"seq":6,"at":"2026-12-25T10:06:00Z","session":"s1","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c1","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]},{"id":"c2","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 34e5d4b69950e302c396b35fe9c614ae4b0154f728dcec52a512de49a0b3af1f
+{"v":2,"seq":7,"at":"2026-12-25T10:07:00Z","session":"p1","action":"card.answered","data":{"card":"c1","answer":"8080"}}
+{"v":2,"seq":8,"at":"2026-12-25T10:08:00Z","session":"p1","action":"card.later","data":{"card":"c2"}}
+{"v":2,"seq":9,"at":"2026-12-25T10:09:00Z","session":"p1","action":"card.undone","data":{"card":"c2"}}
+{"v":2,"seq":10,"at":"2026-12-25T10:10:00Z","session":"p1","action":"session.sent","data":{"session":"s1","batch":"b1","format":"answers","answers":[{"card":"c1","answer":"8080","reply":"a"}]}}
+  answers.json 94176db12dbc74a52a47f4665572cd904de74e3308808d8cbded45a474b9dcde
+  sessions.json f8c55f7a815992db7398190fc3f9517d5c9cb35ab649e37b5303c52ea85c7ea1
+{"v":2,"seq":11,"at":"2026-12-25T10:11:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1"}}
+  answers.json 26fc9aea07e2d66355a61beb92e0743eccaaacd833caf7bad055cf13b28eecb3
+{"v":2,"seq":12,"at":"2026-12-25T10:12:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":["c2"]}}
+  sessions.json 1980e5c5dc4b45e8fb89308ae6b892a0ee8f2d8142c29850ddba2cf77fdc484b
+{"v":2,"seq":13,"at":"2026-12-25T10:13:00Z","session":"s1","action":"session.state","data":{"status":"busy","lastMessage":"Running"}}
+  sessions.json d75d3122fa9de8005ce5e6148bdb81a7bbc28167241fa5c08ea81cb78301eb84
+{"v":2,"seq":14,"at":"2026-12-25T10:14:00Z","session":"s1","action":"session.state","data":{"status":"waiting","waitingFor":"input needed","sameMessage":true}}
+  sessions.json 110e2b8ee520938dc4ffb18ae149024285febdf5318bf89d179e55a3f7637439
+{"v":2,"seq":15,"at":"2026-12-25T10:15:00Z","session":"s2","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c3","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 50d6197f5371de5735a98361902307348c8432684a02df80ff07a3c34f61e6db
+{"v":2,"seq":16,"at":"2026-12-25T10:16:00Z","session":"p1","action":"card.answered","data":{"card":"c3","answer":"9090"}}
+{"v":2,"seq":17,"at":"2026-12-25T10:17:00Z","session":"p1","action":"session.sent","data":{"session":"s2","batch":"b2","format":"answers","answers":[{"card":"c3","answer":"9090","reply":"b"}]}}
+  answers.json 4b7e404cbf8878d513c0b0ba4dd3ff0c97eba020c52e6ee270f98d8b16965759
+  sessions.json ab45a998a3292f5c3e5994cfb2dcbb7c6f621db7d980f081ceb028f3c0873c9d
+{"v":2,"seq":18,"at":"2026-12-25T10:18:00Z","session":"s2","action":"session.ended","data":{}}
+  sessions.json 6b54c0df301bd575c64448ff0379eab3c3a70bdcd8ebf92808b6357a536faef1
+{"v":2,"seq":19,"at":"2026-12-25T10:19:00Z","session":"p1","action":"session.started","data":{"token":"dk-3","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  sessions.json 16c75f091888ca0335561661568f68da2b78bc4decd5033287a35e39dd3ee5e8
+{"v":2,"seq":20,"at":"2026-12-25T10:20:00Z","session":"s3","action":"session.linked","data":{"tab":"dk-3"}}
+  sessions.json 5eaf409ea81ffcf95388d375d5d76b5d72df0cc95969a6581a3ad7b91e8ea03a
+{"v":2,"seq":21,"at":"2026-12-25T10:21:00Z","session":"s3","action":"land.requested","data":{}}
+  sessions.json 4db7ed4d89ffbd97c0cea66d7a530757d39acd178bfb7d72c588d8990bebd2c3
+{"v":2,"seq":22,"at":"2026-12-25T10:22:00Z","session":"s3","action":"land.typed","data":{}}
+  sessions.json 14d2a3538f8186aa92a35e8816bd689f4b7a3fd58189e397867ac2a30f1c8acf
+{"v":2,"seq":23,"at":"2026-12-25T10:23:00Z","session":"s3","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c4","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 6b6f0a425e85f7bb6e838d26fd87deda7524e5c1ddb8b6df43e946895015119e
+{"v":2,"seq":24,"at":"2026-12-25T10:24:00Z","session":"s3","action":"land.called-off","data":{"card":"c4"}}
+  sessions.json 5e5a7d8632cc018053df9beb0a8ebde24c4d58617f04396dd25756f965e41615
+{"v":2,"seq":25,"at":"2026-12-25T10:25:00Z","session":"s3","action":"cards.withdrawn","data":{"cards":["c4"]}}
+  sessions.json 4ea70d44c73760df9f1072a9dc30b42e16cd795c4c2e8c7bd65cef6588969f85
+{"v":2,"seq":26,"at":"2026-12-25T10:26:00Z","session":"s3","action":"land.requested","data":{}}
+  sessions.json 373d434d37c75393cdc0ecc133bd2f0e8f5232e9a1d69be59a00e52b46812611
+{"v":2,"seq":27,"at":"2026-12-25T10:27:00Z","session":"s3","action":"land.failed","data":{}}
+  sessions.json 9f45c563bbdabe154c2cbf9acd6d9d4676909ce865e5665a0169e11b76602dcd
+{"v":2,"seq":28,"at":"2026-12-25T10:28:00Z","session":"s3","action":"session.docket-off","data":{}}
+  sessions.json 10f4f70f2b05833c6ac6c9340261eaca66fb22ec6504673f9faf6a5729c4b9a5
+{"v":2,"seq":29,"at":"2026-12-25T10:29:00Z","session":"s3","action":"session.state","data":{"status":"waiting","waitingFor":"permission prompt","lastMessage":"May I?"}}
+  sessions.json 701269538a0b3bdbfcc17e259ce7f51f45d482af407a870310a6b39cf2b39538
+{"v":2,"seq":30,"at":"2026-12-25T10:30:00Z","session":"p1","action":"session.started","data":{"token":"dk-4","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  sessions.json d2441820e8dbc19aa62edb69cfa195723a5b1bfa144551f6ca50af7d86f087ef
+{"v":2,"seq":31,"at":"2026-12-25T10:31:00Z","session":"s4","action":"session.linked","data":{"tab":"dk-4"}}
+  sessions.json 6318288895d35c67219415e8844b0e85db753aff645628c213dbe84952c0f3ec
+{"v":2,"seq":32,"at":"2026-12-25T10:32:00Z","session":"s4","action":"land.requested","data":{}}
+  sessions.json 89817b32df70f72bc5065888f7532f187ec665e7d953ac23a9d06c5d6cc14c90
+{"v":2,"seq":33,"at":"2026-12-25T10:33:00Z","session":"s4","action":"land.typed","data":{}}
+  sessions.json d7b7b2660e2317a4c38c8cc460bae36841fb8b728decc9ed7e49b71837c4b0f8
+{"v":2,"seq":34,"at":"2026-12-25T10:34:00Z","session":"s4","action":"handoff.pasted","data":{"block":"block:b1"}}
+  sessions.json 83c0084a3364ecd2778e6834a5174c72af67a8f91b1b4c1695d22c32866fafef
+{"v":2,"seq":35,"at":"2026-12-25T10:35:00Z","session":"s4","action":"handoff.asked-again","data":{}}
+  sessions.json f4c7305b258537cff611b40805a7df59742bdeb57bb13ad68b5c5491d7d777ba
+{"v":2,"seq":36,"at":"2026-12-25T10:36:00Z","session":"s4","action":"handoff.ask-failed","data":{"error":"no tab"}}
+  sessions.json db851a937e67bb3e30df3f483225cd2b51ead0456b8016ef7ff702aaa3194f0c
+{"v":2,"seq":37,"at":"2026-12-25T10:37:00Z","session":"s4","action":"handoff.complete","data":{"handoff":""}}
+  sessions.json 517da167fce6211b7c3cd9239f06ad0cea4b29ae7714aa45bf00b6c8815e23d9
+{"v":2,"seq":38,"at":"2026-12-25T10:38:00Z","session":"p1","action":"session.closed","data":{"session":"s4","window":"window:w1"}}
+  sessions.json dfc42ca648f14dd7c258ec7126930223899d8646f82bb845b60c1d52d8717d2b
+{"v":2,"seq":39,"at":"2026-12-25T10:39:00Z","session":"s4","action":"session.ended","data":{}}
+  sessions.json c0f268cc2e0685f27eee150e70fcfecdfd735f18a3c37f3f74107e071f2cf1b0
+{"v":2,"seq":40,"at":"2026-12-25T10:40:00Z","session":"s4","action":"session.linked","data":{"tab":"dk-4"}}
+  sessions.json e65a76c7b68803ca2c540e58044ed5fbd5932f016a719d0e88613a8318a36aef
+{"v":2,"seq":41,"at":"2026-12-25T10:41:00Z","session":"p1","action":"session.started","data":{"token":"dk-5","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  sessions.json 54193310caea462951b8e5353a9a68d9a94938506ef183fc6bd7cf31186c4e09
+{"v":2,"seq":42,"at":"2026-12-25T10:42:00Z","session":"s5","action":"session.linked","data":{"tab":"dk-5"}}
+  sessions.json ac25864a8ccf1095384703a23414cc1e31e2690ab38ef6184ca759efcd39278c
+{"v":2,"seq":43,"at":"2026-12-25T10:43:00Z","session":"s5","action":"land.requested","data":{}}
+  sessions.json 87e61a72e06e964797355d2c8e1e7ec06cc6d112698d1118f4a5c389ad2139e4
+{"v":2,"seq":44,"at":"2026-12-25T10:44:00Z","session":"s5","action":"land.typed","data":{}}
+  sessions.json bc54362f4c65e3c157bf179ca755bf1a0f6a3c242a065561491df0545f841cad
+{"v":2,"seq":45,"at":"2026-12-25T10:45:00Z","session":"s5","action":"handoff.complete","data":{"handoff":"go on"}}
+  sessions.json a427ce8f2104c1ae1efae075c014634d7bd46df0b70d4627cec90a9c9674fe3e
+{"v":2,"seq":46,"at":"2026-12-25T10:46:00Z","session":"s5","action":"restart.opening","data":{"tab":"dk-55"}}
+  sessions.json e398d006b8bfc1f6eefcc314c852c66723df98f220c48e2625344f1ba4316947
+{"v":2,"seq":47,"at":"2026-12-25T10:47:00Z","session":"s5","action":"restart.failed","data":{"error":"no tab"}}
+  sessions.json c788bc6d881c8809005f378bdc941c5a42e0eff152ad628f9dfc99cb50d62191
+{"v":2,"seq":48,"at":"2026-12-25T10:48:00Z","session":"p1","action":"session.started","data":{"token":"dk-6","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  sessions.json 2700d94a446484fd3335e5a8013fa3d79a984b177d511839a00010c922c0eef6
+{"v":2,"seq":49,"at":"2026-12-25T10:49:00Z","session":"s6","action":"session.linked","data":{"tab":"dk-6"}}
+  sessions.json b6ce5fc0fa8efd437a90fb53bcfd4c7029bcdea14572bc3ff3dd855ed20448e0
+{"v":2,"seq":50,"at":"2026-12-25T10:50:00Z","session":"s6","action":"land.requested","data":{}}
+  sessions.json 96c8f18416017e3ffda5e3ced2f9e07819840277382ba3885729a00ea9d70772
+{"v":2,"seq":51,"at":"2026-12-25T10:51:00Z","session":"s6","action":"land.typed","data":{}}
+  sessions.json bd21c09753de04b247eb80329a8d6ad3594358866b73f3a733ca6e4c52643025
+{"v":2,"seq":52,"at":"2026-12-25T10:52:00Z","session":"s6","action":"handoff.complete","data":{"handoff":"go on"}}
+  sessions.json 59f0a52d7242975077842c3716fe35b67265ad689e39b8ef5fc30acc93b733bc
+{"v":2,"seq":53,"at":"2026-12-25T10:53:00Z","session":"s6","action":"restart.opening","data":{"tab":"dk-7"}}
+  sessions.json 4ce78e8756edf3b33b4e3e67c8543040cb4d2636c0686aa82cb39af24e0376db
+{"v":2,"seq":54,"at":"2026-12-25T10:54:00Z","session":"s6","action":"session.started","data":{"token":"dk-7","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  sessions.json 48a6e3e19688024d2ca49f68e0b0078f166da1dd695675ec9b4af9954da1c852
+{"v":2,"seq":55,"at":"2026-12-25T10:55:00Z","session":"s6","action":"session.closed","data":{"window":"window:w1"}}
+  sessions.json c35db4ed08c81af20613fa30aa969d4bb052cae647c45aa08804a2ddd7dcdb55
+{"v":2,"seq":56,"at":"2026-12-25T10:56:00Z","session":"s6","action":"session.replaced","data":{"tab":"dk-7"}}
+  sessions.json 88d49d2f286e8eae86caf9ea406fcccb0891971f3c43d7d937dabe435568eeba
+{"v":2,"seq":57,"at":"2026-12-25T10:57:00Z","session":"s6","action":"session.ended","data":{}}
+  sessions.json 553f8136b2760595c8b1b1796dfce4afb344ca52553f6754416f23e9798b1e68
+{"v":2,"seq":58,"at":"2026-12-25T10:58:00Z","session":"s7","action":"session.linked","data":{"tab":"dk-7"}}
+  sessions.json fbfec700999f414118dcf33455e5be7041e668dfd4e7b4f880b1fa4918198892
+{"v":2,"seq":59,"at":"2026-12-25T10:59:00Z","session":"s8","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c5","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 105345df127076b27e7442d687068862547bca1950150486351bd5d147e98a89
+{"v":2,"seq":60,"at":"2026-12-25T11:00:00Z","session":"p1","action":"session.removed","data":{"session":"s8"}}
+  answers.json 32ba1c318c247f632afd3ae01f0aba4f02edf9f6cbeb95dd841e32f6e4851598
+  sessions.json 2d86e24bcc3e54e1108c8cb1236fc2c70a76d9f7a2e0d31daa553cbc7674f928
+{"v":2,"seq":61,"at":"2026-12-25T11:01:00Z","session":"p1","action":"session.started","data":{"token":"dk-9","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  sessions.json b855aecc5a6bd6882ce9aa847e6a2e079986515eedc72eeadc1c29a0ff66e386
+{"v":2,"seq":62,"at":"2026-12-25T11:02:00Z","session":"s9","action":"session.linked","data":{"tab":"dk-9"}}
+  sessions.json 9e3a1463186a075befef981a07360014bcfd601f46d6910bfdad5c5b47f7f51a
+{"v":2,"seq":63,"at":"2026-12-25T11:03:00Z","session":"s9","action":"land.requested","data":{}}
+  sessions.json 5db194b2b2d74e8edee6667d47ad53d0f82ca912ed0dddcd7d45d9bf878ebee6
+{"v":2,"seq":64,"at":"2026-12-25T11:04:00Z","session":"s9","action":"land.typed","data":{}}
+  sessions.json dd91bd589c06342f79af8ca3a25c67ee7d0a69ce3802b579aef81468cc890eb8
+{"v":2,"seq":65,"at":"2026-12-25T11:05:00Z","session":"s10","action":"session.state","data":{"status":"busy","lastMessage":"Running","project":"/work/shop"}}
+  sessions.json 8850f014869d580fa9fdfd32d93b8d43fac17d0d0db3a10ad0ffb5d674f6fb34
+{"v":2,"seq":66,"at":"2026-12-25T11:06:00Z","session":"s10","action":"session.state","data":{"status":"idle","sameMessage":true,"project":"/work/shop"}}
+  sessions.json 56ff658e659b7885c8eb0b0729c9f0bc386779277fafae6454935381090abc3d
+{"v":2,"seq":67,"at":"2026-12-25T11:07:00Z","session":"s10","action":"session.state","data":{"status":"idle","lastMessage":"Done","project":"/work/shop"}}
+  sessions.json 13e4ec081163c038bf63617bbf9c984d4696776c03cada13871928fa199ff598
+{"v":2,"seq":68,"at":"2026-12-25T11:08:00Z","session":"s10","action":"session.state","data":{"status":"idle","lastMessage":"Done again","project":"/work/shop"}}
+  sessions.json 1ffc59eefd4de54500e32586633ae17bad3240ae5edb929c381ba697b0b32c96
+{"v":2,"seq":69,"at":"2026-12-25T11:09:00Z","session":"s11","action":"session.state","data":{"status":"idle","project":"/work/shop"}}
+  sessions.json 4a5ab851d2c90b59d84b67ab8dd3a8953fa0983de09c932aaf7ae967c416e067
+{"v":2,"seq":70,"at":"2026-12-25T11:10:00Z","session":"s11","action":"session.docket-off","data":{}}
+  sessions.json 3be58b3d232abe574157c97aab5b2d002e9240faca358376edf2e11e60db1679
+{"v":2,"seq":71,"at":"2026-12-25T11:11:00Z","session":"s12","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c6","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json c75b0bd9563c044cb17a9ed577bc90000d2d403ca2c0917a8939f400e9e61f99
+{"v":2,"seq":72,"at":"2026-12-25T11:12:00Z","session":"s12","action":"cards.withdrawn","data":{"cards":["c6"]}}
+  sessions.json c58a9b40050101f75db1755c2e000b4ab42334fd855d18c2606fd9ec3ccb1b0e
+{"v":2,"seq":73,"at":"2026-12-25T11:13:00Z","session":"s12","action":"session.ended","data":{}}
+  sessions.json 41a32bbf68aaeffb9a06ef0b33cfef46072539c010d4724802fc7d37f7d36f44
+{"v":2,"seq":74,"at":"2026-12-25T11:14:00Z","session":"s12","action":"session.state","data":{"status":"idle","project":"/work/shop"}}
+  sessions.json 0bf986e26052acb4da7e505eba6d1dd977a1fe1c05f569c1a9ea4a3c4d7d4502
+{"v":2,"seq":75,"at":"2026-12-25T11:15:00Z","session":"s13","action":"session.state","data":{"status":"idle","project":"/work/shop"}}
+  sessions.json b5fb9b69561ff46e83f92064a5d36de15801e5cf76f99c6aa4dedf8a803f9cd1
+{"v":2,"seq":76,"at":"2026-12-25T11:16:00Z","session":"p1","action":"session.removed","data":{"session":"s13"}}
+  answers.json b6f86abccbc51c7a0052eba282ec7a02514d16c563491e953032a4049a6c973a
+  sessions.json 475cee2ec5a431b2de5d27dbb1a564717635e170a736abc365db5e0d772afd86
+{"v":2,"seq":77,"at":"2026-12-25T11:17:00Z","session":"s13","action":"session.state","data":{"status":"idle","project":"/work/shop"}}
+  sessions.json f0c71ed6349af1126077e1a82be02cfb19483fd9ac611b4bcdbeca40b0ee18b5
+{"v":2,"seq":78,"at":"2026-12-25T11:18:00Z","session":"s14","action":"session.state","data":{"status":"busy","lastMessage":"Done","lastPrompt":"Make it red","format":"prompt","project":"/work/shop"}}
+  sessions.json 5e4c5b8cd105f6c08487b15f6c917a2e26fc0349132a7feeb07c7de9cc436011
+{"v":2,"seq":79,"at":"2026-12-25T11:19:00Z","session":"s14","action":"session.state","data":{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","format":"prompt","project":"/work/shop"}}
+  sessions.json 5729ef96d51a49ce838043fd3442b8cc2855866f93b78a1e2821f4ad34ff5495
+{"v":2,"seq":80,"at":"2026-12-25T11:20:00Z","session":"s14","action":"session.named","data":{"name":"Fix colours"}}
+  sessions.json 66d44e20e0137baed2013f89b26bf2c2efdccc573b8c5320dce8689fecf20684
+{"v":2,"seq":81,"at":"2026-12-25T11:21:00Z","session":"s2","action":"session.named","data":{"name":"Fix fonts"}}
+  sessions.json d128ae5b960bf84a2e58566c1f5a372a9e0605114347ebeab6f8586e901566af
+{"v":2,"seq":82,"at":"2026-12-25T11:22:00Z","session":"p1","action":"report.filed","data":{"id":"r1","text":"look","build":"abc123","attachments":["card.png"],"model":{"page":"p1"},"messages":[{"type":"Started"}],"scroll":{"x":0,"y":120}}}
+  reports.json 2557161f75bd90dc757fc6eea3482ae4d85d1703af76b9643135b07b8aeb4610
+{"v":2,"seq":83,"at":"2026-12-25T11:23:00Z","session":"p1","action":"report.filed","data":{"id":"r2","text":"look","build":"abc123","attachments":["card.png"],"model":{"page":"p1"},"messages":[{"type":"Started"}],"scroll":{"x":0,"y":120}}}
+  reports.json 65d83d7ad553e827dd3a10ef3ac3a5b0488d2f4066d10695818ad03246121d43
+{"v":2,"seq":84,"at":"2026-12-25T11:24:00Z","session":"docket","action":"status","data":{"unit":"dk-1","project":"/work/shop","standing":"working"}}
+  units.json b521dd08f978a76ff15ac1fc911f05c2a008b944db21051b9bc23bd89c5b5a86
+{"v":2,"seq":85,"at":"2026-12-25T11:25:00Z","session":"p1","action":"file.opened","data":{"path":"/work/shop/a.go"}}
+{"v":2,"seq":86,"at":"2026-12-25T11:26:00Z","session":"p1","action":"bead.prioritized","data":{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}}
+  resends.json ceebf6d1e67fddb933efa6e6ceb0f76dc52098bcdec8b7a5c22e9f6c1dfd9604
+{"v":2,"seq":87,"at":"2026-12-25T11:27:00Z","session":"s1","action":"feed.posted","data":{"id":"f1","project":"/work/shop","name":"","title":"Landed shop-12 on main","text":"All green."}}
+  feed.json 089563db933f0dd3b32600d1e3c4c547b3dbb51f6f50f8b9735049e8d827a803
+  sessions.json cba2799dc5b0ffa763078f5addec3f6674e155d5d31fdfc11f3a981114355120
+{"v":2,"seq":88,"at":"2026-12-25T11:28:00Z","session":"s2","action":"feed.posted","data":{"id":"f2","project":"/work/shop","name":"Fix fonts","title":"Landed shop-13 on main","text":"All green."}}
+  feed.json 13e13b052267be9a7633a7e876d095d3f49b5139d57c7c2620112f80ef910893
+  sessions.json c70d8898cd9cc0a925f79fb6d407c9bd8f83bfce36e81ced7f5b8a4af5260db5
+{"v":2,"seq":89,"at":"2026-12-25T11:29:00Z","session":"p1","action":"feed.read","data":{"id":"f1"}}
+  feed.json 3d54395d1a04a989db1cf9e041f221f6a2ea5cb3d130d6f6123ee33876e9cd5b
+{"v":2,"seq":90,"at":"2026-12-25T11:30:00Z","session":"","action":"bead.cost","data":{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-12-01T09:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}},"roles":[{"role":"main","runs":1,"workingMinutes":3,"purposes":[],"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}}}]}}
+{"v":2,"seq":91,"at":"2026-12-25T11:31:00Z","session":"","action":"transcripts.cost","data":{"project":"/work/shop","transcripts":[{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-12-02T08:00:00Z","endedAt":"2026-12-02T08:05:00Z","turns":3,"workingMinutes":5,"size":900,"days":[{"day":"2026-12-02","newInput":10,"writtenInput":40,"cachedInput":200,"output":30}],"purpose":"build"},{"id":"a1","session":"s1","bead":"al-1","role":"implementer","description":"Build al-1","startedAt":"2026-12-02T08:01:00Z","endedAt":"2026-12-02T08:03:00Z","turns":1,"workingMinutes":2,"size":300,"days":[{"day":"2026-12-02","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}]}]}}
+  transcripts.json 63e7cd8a97f45e6b3c9dcf74d5a567b40672e57e276e9a1ddcbaff1d12a56cfc
+{"v":2,"seq":92,"at":"2026-12-25T11:32:00Z","session":"p1","action":"scheduler.slots","data":{"slots":3}}
+  scheduler.json e741ea8e9f46ecaffd3edc910efd4403db95ad223424416e588d1ebf6ececed7
+{"v":2,"seq":93,"at":"2026-12-25T11:33:00Z","session":"s1","action":"merge.requested","data":{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}}
+  merge.json 485762925d611118f82a43da21e053601e2927b4cc28c69f384cb1589a6cdb8f
+{"v":2,"seq":94,"at":"2026-12-25T11:34:00Z","session":"s2","action":"merge.requested","data":{"project":"/work/shop","branch":"cart","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}}
+  merge.json ac0c4d742b977f135def813d7c14d75961584e327155da85f4daefc9130c7b4f
+{"v":2,"seq":95,"at":"2026-12-25T11:35:00Z","session":"s1","action":"merge.landed","data":{"project":"/work/shop","branch":"fonts","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b","tests":1}}
+  merge.json a6270391d63efab722876d995f805cc3a7c5a2fbad2004b7512e63acd806a701
+{"v":2,"seq":96,"at":"2026-12-25T11:36:00Z","session":"s1","action":"merge.finished","data":{"project":"/work/shop","branch":"fonts","push":"none","batch":"b8","text":"fonts landed"}}
+  answers.json 3505c6f80a8eb58f4a3c87ec26b2e81b12d2f14e7abdb3bb435a148eb2a0b277
+  merge.json 3e863fe979fb8409825fec762486d2cf4642aef9c529c0309aa4c407d715e412
+{"v":2,"seq":97,"at":"2026-12-25T11:37:00Z","session":"s1","action":"merge.requested","data":{"project":"/work/shop","branch":"menu","commit":"1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"}}
+  merge.json 4d7bbda9d6ead087f420a5b972b2fa7bfcd63493993f860cd2da3230bcf4be45
+{"v":2,"seq":98,"at":"2026-12-25T11:38:00Z","session":"s1","action":"merge.returned","data":{"project":"/work/shop","branch":"menu","outcome":"gone","batch":"b9","text":"menu is gone"}}
+  answers.json 7a2336eb1fe66cf64bc18ab0a60ffe62242773af6343ccd30e8215efe3a7f8c8
+  merge.json 3bec598a0fb0c4588c82d858f3dbe0071f5247daa9a029e40164f1e6b1cd4a05
+{"v":2,"seq":99,"at":"2026-12-25T11:39:00Z","session":"","action":"log.opened","data":{}}
+  answers.json a5d7d9ef5f2b552ed994879c524502243ad2862adb84be55356dbea309cade53
+  costs.json a2dd903199365aa8cd1f9c1866bdeb8d442ef9d2702134d2a9b901b6c0a10acc
+  feed.json a629ae918d443e496930e3ef9526d0db760d66ca843b72792654bd2130466008
+  merge.json 28c90d5643ddc7bf4f3dd4f00da9395f131f7ef897a4deb42362b4b712ee2a3d
+  notifications.json c7fe59da3b608f5bfc82cfc19903c7153d3a154d0d6e584c3acda94d34b51fc5
+  reports.json ae62c8508def417cf7e5af0291adcddee41e06cb882e7f459d8b02bdd9adc737
+  resends.json 2e9462b7c69cbcfaa3a95d48c36e7aba22c1290c2c5ee5922e7adbb5c2712644
+  scheduler.json 577e7f98426c172e8e31b3c88a70b6a4b07fedfc69e539218c4ec8f9761b3ca1
+  sessions.json 76450b3e287656b82e800d1760a36790a61aa48547a00ef8376ae1a76329d80e
+  transcripts.json 5e704524871b9e0a7bcb6af736370344999a174b54f107204c42ae800e8e4e45
+  units.json 3a1b4b29ac879e2a5b9f854ba468052443fca19e53c8827f6eb123e457c97469
+{"v":2,"seq":100,"at":"2026-12-25T11:40:00Z","session":"","action":"report.reviewed","data":{"id":"r1"}}
+  reports.json ef4dde3b6c14386a12e20b638b615417af96751dfba064e99ccd17e961d83415
+{"v":2,"seq":101,"at":"2026-12-25T11:41:00Z","session":"s1","action":"session.left","data":{}}
+  sessions.json c4db592b35aae0c51d9a3e7613ed6bdb426f472f768757bccc41a8bd84565bd3
+{"v":2,"seq":102,"at":"2026-12-25T11:42:00Z","session":"s4","action":"session.left","data":{}}
+  sessions.json a69c784b8a38e1b0f2f39a254a2647b28d944a25b3eefab83c7f07dbd2b442b7
+{"v":2,"seq":103,"at":"2026-12-25T11:43:00Z","session":"s6","action":"session.left","data":{}}
+  sessions.json aa1073eb88e425864b337e4b00175785e8e7ede9329444850bc1c547dfab423b
+{"v":2,"seq":104,"at":"2026-12-25T11:44:00Z","session":"s8","action":"session.left","data":{"format":"removed","removed":true}}
+  sessions.json 1024ed9dc70aeb66ceb037fc09b3d4c80ab9719fbae012e714562e3b488d518e
+{"v":2,"seq":105,"at":"2026-12-25T11:45:00Z","session":"s12","action":"session.left","data":{}}
+  sessions.json caa42f9ffa13a537696c36bba5888cd749a3f338ed2abad0dd4f99000390e826
+{"v":2,"seq":106,"at":"2026-12-25T11:46:00Z","session":"s13","action":"session.left","data":{"format":"removed","removed":true}}
+  sessions.json bf1ae0aad0b3401d9df71e5497861299997f5fb261d1009b1c49f7443e7eaed6
+{"v":2,"seq":107,"at":"2026-12-25T11:47:00Z","session":"p1","action":"scheduler.switched","data":{"on":true}}
+  scheduler.json c517cb59e7e420d1018c451b5112d00cf1da7714015875c2555419a8f82f3472
+{"v":2,"seq":108,"at":"2026-12-25T11:48:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"dk-2","title":"Phone app","project":"/work/shop","token":"dk-30","window":"window:w3","session":"s9"}}
+  scheduler.json 7d7828b90db3929006f8040bb9231dac31e2b3295c7972e2ad593f92ce90710e
+{"v":2,"seq":109,"at":"2026-12-25T11:49:00Z","session":"scheduler","action":"scheduler.started","data":{"epic":"dk-8","title":"Fonts","project":"/work/shop","token":"dk-31","window":"window:w4","session":"s1"}}
+  scheduler.json 2fc908d5ad3a1cebeb895099c5809044180dff017bcec2f1b67fe6dc989e3fe5
+{"v":2,"seq":110,"at":"2026-12-25T11:50:00Z","session":"scheduler","action":"scheduler.left","data":{"epic":"dk-8"}}
+  scheduler.json 37981b2ef95579009fcee4ceb0c19296fd4a7f76a50a342594279744f7728f9e
+{"v":2,"seq":111,"at":"2026-12-25T11:51:00Z","session":"","action":"unit.left","data":{"project":"/work/shop","unit":"dk-1"}}
+  units.json c08f6d009e29bbe62965c3350d6a451b13cebebd25142e0f99f885b5d1a9e435
+{"v":2,"seq":112,"at":"2026-12-25T11:52:00Z","session":"","action":"project.known","data":{"dir":"/work/blog"}}
+  sessions.json d054277648255f219950f19033d920a5b319a18b00e6a7dedd0f4929f0eb225e
+{"v":2,"seq":113,"at":"2026-12-25T11:53:00Z","session":"s2","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c7","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]},{"id":"c8","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}],"change":"k7","format":"kind-change","kind":"story"}}
+  resends.json 874f96cf8ee17463c0d218cbc8596ce3af5672edab89c43d88017c87fd635b95
+  sessions.json 04f825fad9ce481c6f21377ff31c355cfd61efa5d7c7d0997fe241a2f8273339
+{"v":2,"seq":114,"at":"2026-12-25T11:54:00Z","session":"p1","action":"card.answered","data":{"card":"c7","answer":"8080","change":"k8","format":"change"}}
+  resends.json 982507ef283773bd7440e56f136ce100ba13666e71294178212d31cc5852076a
+{"v":2,"seq":115,"at":"2026-12-25T11:55:00Z","session":"s2","action":"batch.claimed","data":{"batch":"b2"}}
+  answers.json 81097cc5d453be745222036946f16b07fb70122876fbb282d58815a2b2211446
+{"v":2,"seq":116,"at":"2026-12-25T11:56:00Z","session":"p1","action":"session.sent","data":{"session":"s2","batch":"b3","format":"answers","answers":[{"card":"c7","answer":"8080","reply":"a"}]}}
+  answers.json 7448d4c734eaebe81c56427c91ed9b2b2b533a61fd5b5fd0cf7a09c186387d98
+  sessions.json d49d8d9036ec8992e16d8ba89266c402218fec2cf034002cba9d1fb3c197f3ca
+{"v":2,"seq":117,"at":"2026-12-25T11:57:00Z","session":"p1","action":"session.removed","data":{"session":"s2","cards":["c8"]}}
+  answers.json d0aa49beb745784b285655e20c9aded95809aeef169a108ea9de56318ae3cf88
+  sessions.json 904dd9741f1b7d1b53cb82515d94403c6f57a5822437d396e425673ee1b118b8
+{"v":2,"seq":118,"at":"2026-12-25T11:58:00Z","session":"s7","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c9","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 1df7c704f94171e6ee89c57154460eae8311aa373de59bc0c0ef5ee594e3862f
+{"v":2,"seq":119,"at":"2026-12-25T11:59:00Z","session":"p1","action":"card.answered","data":{"card":"c9","answer":"Port 1"}}
+{"v":2,"seq":120,"at":"2026-12-25T12:00:00Z","session":"p1","action":"card.answered","data":{"card":"c9","answer":"Port 2"}}
+{"v":2,"seq":121,"at":"2026-12-25T12:01:00Z","session":"p1","action":"card.undone","data":{"card":"c9"}}
+{"v":2,"seq":122,"at":"2026-12-25T12:02:00Z","session":"p1","action":"session.sent","data":{"session":"s7","batch":"b4","format":"answers","answers":[{"card":"c9","answer":"Port 1","reply":"Port 1"}]}}
+  answers.json 6f96a17da545093c91ea6c8077d063c07d24c1ab7a697e81db39113dfa63fa74
+  sessions.json c4e90de7033ccf44f2a7371a8efe443a714f9244631469b70fe0e5e950fc9bd5
+{"v":2,"seq":123,"at":"2026-12-25T12:03:00Z","session":"s9","action":"handoff.complete","data":{"handoff":"go on"}}
+  sessions.json 50ec956416b85b89255bdf3a6f029007567c3f88460715b60c90b4044bba8c1b
+{"v":2,"seq":124,"at":"2026-12-25T12:04:00Z","session":"s9","action":"restart.opening","data":{"tab":"dk-10"}}
+  sessions.json a7ae5637bff88500183700ca97c77e173d9b76f4976abadddc778aec49fdd2db
+{"v":2,"seq":125,"at":"2026-12-25T12:05:00Z","session":"s9","action":"session.started","data":{"token":"dk-10","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"}}
+  scheduler.json b90c7b0e1bc3694489a55ffcef816b3f0007a73d5f00cf8ad00f9e57c3ab0a9d
+  sessions.json 55242ddc442d1dbbfde91c0c034673b094ee888c76ecd7476f7b115faee963a4
+{"v":2,"seq":126,"at":"2026-12-25T12:06:00Z","session":"s9","action":"session.closed","data":{"window":"window:w1"}}
+  sessions.json 20eeb2c30ee39fe8aa8d35b8460df54fb2ce4c958dac5bfee0783b111e3fcb5c
+{"v":2,"seq":127,"at":"2026-12-25T12:07:00Z","session":"s9","action":"session.replaced","data":{"tab":"dk-10"}}
+  sessions.json 5ea1eb9113aee69323bb8e3450a10bce58909ca3421089a9357c8ee4f2dfccad
+{"v":2,"seq":128,"at":"2026-12-25T12:08:00Z","session":"s15","action":"session.linked","data":{"tab":"dk-10"}}
+  scheduler.json 56c25273b119950c8b65912e9fe78387209424483939a8410fa337fcc25adb2c
+  sessions.json f55bc1eef675ac415557930c04ac8455366beb4050bc880065f1525ad26197e4
+{"v":2,"seq":129,"at":"2026-12-25T12:09:00Z","session":"p1","action":"session.messaged","data":{"session":"s14","batch":"b5","text":"Continue","change":"k9","format":"change"}}
+  answers.json 6f66fc1525cf07991e13d4474b60f5edb598ef67bebd321f85b2f9752753c852
+  resends.json 456a0070fd2b7d01c7fddfe89d6231844d7e83ee42be1a5fe09c925d4402cc84
+{"v":2,"seq":130,"at":"2026-12-25T12:10:00Z","session":"p1","action":"session.messaged","data":{"session":"s3","batch":"b6","text":"Carry on"}}
+  answers.json e464bee7ab1442a3840df6f8606999c01ee66ba39399b9013451b0d928f85b09
+{"v":2,"seq":131,"at":"2026-12-25T12:11:00Z","session":"s3","action":"batch.claimed","data":{"batch":"b6","format":"kind","kind":"message"}}
+  answers.json 79e5f570b44a0c09eeac28752ab2bb7e68eef1e10995d8c7e01701b7f0f8649c
+  sessions.json 89dca3ff06b9cd78cbc9b1c2bb3432369a86dfd29759a511c27366c015a6c2aa
+{"v":2,"seq":132,"at":"2026-12-25T12:12:00Z","session":"p1","action":"session.messaged","data":{"session":"s10","batch":"b7","text":"Stop there"}}
+  answers.json ca3487ed1e3b05ea304841a492c9561dc1a77a17996928ab34246fae8e7c5c8f
+{"v":2,"seq":133,"at":"2026-12-25T12:13:00Z","session":"p1","action":"session.removed","data":{"session":"s10"}}
+  answers.json 133e378bd8844a17c0cdb3c14b12e0d6c0c7413a5e32c8e438349b139e56bf90
+  sessions.json 1e46019f132957ad5131f5e4e95654bc31f56104b8ed0a993c59d3d3aaf98428
+{"v":2,"seq":134,"at":"2026-12-25T12:14:00Z","session":"p1","action":"session.removed","data":{"session":"s5"}}
+  answers.json b148f208a456eadafa818881d2dea5b13b99e4a04b9ffecc200a49ec0c76d5e0
+  sessions.json 49e0d6348707df014473401112d2df927c01047fbf9aa2a599f3e8d38df770d4
+{"v":2,"seq":135,"at":"2026-12-25T12:15:00Z","session":"s14","action":"session.state","data":{"status":"waiting","waitingFor":"input needed","sameMessage":true,"samePrompt":true,"format":"prompt","project":"/work/shop"}}
+  sessions.json 610157faeb866c974355a7efc6fd40187b194a81b542ef30a0b8368eba5b0e65
+{"v":2,"seq":136,"at":"2026-12-25T12:16:00Z","session":"p1","action":"report.filed","data":{"id":"r3","text":"look","build":"abc123","attachments":["card.png"],"model":{"page":"p1"},"messages":[{"type":"Started"}],"scroll":{"x":0,"y":120}}}
+  reports.json f7416ce994efd651cc6cef9d6a49f92e77a6ed134581e348af00f568a55a2033
+{"v":2,"seq":137,"at":"2026-12-25T12:17:00Z","session":"","action":"report.reviewed","data":{"id":"r2","format":"outcome","bead":"dk-abc1"}}
+  reports.json b31329562b5919becd9b7a1ebaae40f3baaa93c282958293852dd397545bb4f4
+{"v":2,"seq":138,"at":"2026-12-25T12:18:00Z","session":"","action":"report.closed","data":{"id":"r2","bead":"dk-abc1"}}
+  reports.json d9d92b8d46ccf0a26c446bb2dac4b2d73999a30a9b36243f5876696f497f06ad
+{"v":2,"seq":139,"at":"2026-12-25T12:19:00Z","session":"","action":"report.reviewed","data":{"id":"r3","format":"outcome","bead":"dk-abc2"}}
+  reports.json 315307024c18a4e5b43fd43fb3c27fd80bdcc3ba34e7ab8e1391d562d529710b
+{"v":2,"seq":140,"at":"2026-12-25T12:20:00Z","session":"","action":"report.recovered","data":{"id":"r9","at":"2026-12-01T09:00:00Z","text":"Older","bead":"dk-abc3"}}
+  reports.json 2a13df8b33908c6a639e63389293b6bd064e2abbdf70f7da2aebf7ed177fd8a3
+{"v":2,"seq":141,"at":"2026-12-25T12:21:00Z","session":"","action":"reports.recovered","data":{}}
+  reports.json 4b30d61cde157723a376d55812b374f1fd5f58c70b97a145a276ca8c8cf469bd
+{"v":2,"seq":142,"at":"2026-12-25T12:22:00Z","session":"docket","action":"status","data":{"unit":"dk-2","project":"/work/shop","standing":"blocked"}}
+  scheduler.json 57b8f2fe4d52dccdb8d0fa70a89fb1fb743d8266f503097584119dc516689f85
+  units.json e13b33600c9d7f2c24498ae5832111d7d9da67714d7982b9b418a79c62cec31c
+{"v":2,"seq":143,"at":"2026-12-25T12:23:00Z","session":"scheduler","action":"scheduler.pasted","data":{"epic":"dk-2","block":"block:b1","text":"continue"}}
+  scheduler.json 4022613033c2bf00209725639e7952334ca9bc6f806799b481d3bbcab04aa3c1
+{"v":2,"seq":144,"at":"2026-12-25T12:24:00Z","session":"scheduler","action":"scheduler.nudged","data":{"epic":"dk-2","token":"dk-30"}}
+  scheduler.json 658f5bc8c8563d4b65b7495c3af8a2269283912f442048d1e7b6e99c5abde329
+{"v":2,"seq":145,"at":"2026-12-25T12:25:00Z","session":"scheduler","action":"scheduler.ended","data":{"epic":"dk-2","why":"tab gone"}}
+  scheduler.json a1905a768c1f8655587711885921dbcead2361445b39a851b985d701f2c344d5
+{"v":2,"seq":146,"at":"2026-12-25T12:26:00Z","session":"s16","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c10","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 24b9dfc4b0ed1d1492850998c29a155f6686bc24abc5f09728043a68efda6a6a
+{"v":2,"seq":147,"at":"2026-12-25T12:27:00Z","session":"p1","action":"card.later","data":{"card":"c10"}}
+{"v":2,"seq":148,"at":"2026-12-25T12:28:00Z","session":"s7","action":"land.requested","data":{}}
+  sessions.json 2d57e8cfb4baff25b770cd3e3dce8bd05703ebdd98af26af4ac7c01bce770e20
+{"v":2,"seq":149,"at":"2026-12-25T12:29:00Z","session":"s7","action":"land.typed","data":{}}
+  sessions.json 8d7ea2142d2a248bbfcd1a8b8310834e96d2846eb3a15400cd7ca48c5d98d64f
+{"v":2,"seq":150,"at":"2026-12-25T12:30:00Z","session":"s7","action":"handoff.complete","data":{"handoff":""}}
+  sessions.json bd1ca901eb4b2808099c7191b8cd9da7d4a34ccab68b4cd278e9d7992717ad96
+{"v":2,"seq":151,"at":"2026-12-25T12:31:00Z","session":"s7","action":"session.close-failed","data":{"error":"rex could not close the tab: no server running"}}
+  sessions.json 558db5bb0b39a58614adb02aa9587ff903e38b87b25b53ad911e930f5f6e6880
+{"v":2,"seq":152,"at":"2026-12-25T12:32:00Z","session":"s15","action":"land.requested","data":{}}
+  sessions.json c0c98cb4067a250512e015745b61e683775b3c67a6946ea2e1f14b633e321847
+{"v":2,"seq":153,"at":"2026-12-25T12:33:00Z","session":"s15","action":"land.typed","data":{}}
+  sessions.json 2467300a66a0647bc957d734ca9921b4ca773649984f3ae0b552ed95b75bd052
+{"v":2,"seq":154,"at":"2026-12-25T12:34:00Z","session":"s15","action":"session.state","data":{"status":"busy","lastPrompt":"Keep the tab open","format":"prompt","project":"/work/shop"}}
+  sessions.json 59072133aaccb7dfb41e3de445b6ddf2c6be7cc1a4834d9cb5e4a2af4b6b49c5
+{"v":2,"seq":155,"at":"2026-12-25T12:35:00Z","session":"s15","action":"session.close-left","data":{}}
+  sessions.json 84f3b6f5923e60f6212f8131d02a71221227c82b35667a6509240adce11e2f1c
+{"v":2,"seq":156,"at":"2026-12-25T12:36:00Z","session":"s8","action":"asks.posted","data":{"project":"/work/shop","source":"story-1","briefing":"the server story; the docs carry on","asks":[{"id":"c11","question":"Which port?","options":["8080","9090"],"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}}
+  sessions.json 56c90eb33933316b75f959e7849201e46766ffafc6d06ce57bb805f29e9725d9
+{"v":2,"seq":157,"at":"2026-12-25T12:37:00Z","session":"p1","action":"session.renamed","data":{"change":"k10","format":"change","session":"s14","name":"Dark theme"}}
+  resends.json 9219b94f659bf83e126dadb877888b2762dd054bd11bb45b3c937601a7944596
+  sessions.json 26c3cb103418c700484d17e9908cb857844e479c6c53b85d1cb2592d39b8606b
+{"v":2,"seq":158,"at":"2026-12-25T12:38:00Z","session":"p1","action":"session.renamed","data":{"change":"k11","format":"change","session":"s2","name":"Port talk"}}
+  resends.json 33c7f141e140d2d3991a90ed2f547343ebf270dfb9362819205d8005826f7404
+  sessions.json b4416cc426f457da6e285c568a810d54b6f50128c7431f84f570789f708190b6
+{"v":2,"seq":159,"at":"2026-12-25T12:39:00Z","session":"s2","action":"session.rename-settled","data":{"change":"k11"}}
+  sessions.json 96b012ab695551e5b97d6549f82872ac289eff79b3a29814005ca2fc7744d0d3
+{"v":2,"seq":160,"at":"2026-12-25T12:40:00Z","session":"s2","action":"feed.posted","data":{"id":"f3","project":"/work/shop","name":"Fix fonts","title":"Landed shop-14 on main","text":"All green."}}
+  feed.json 84f561e3f22159ff67c99a71899d8be5eb39340bb97eed8d1e6e6d1828a878a0
+  sessions.json 6d4540efa1e094770bb52fa9c85a763f2aa08098db4a60f50b4afce54303e8ef
+{"v":2,"seq":161,"at":"2026-12-25T12:41:00Z","session":"s7","action":"feed.posted","data":{"id":"f4","project":"/work/shop","name":"","title":"Landed shop-15 on main","text":"All green."}}
+  feed.json 034e11a1d5bb0998d13a052c929bd328b8e101f1c33ca3bef2d736982af3d10d
+  sessions.json 6a1bea6cceaf791643ab11412476269d2b7d664df924c71fc6e0bbf0bc58b225
+{"v":2,"seq":162,"at":"2026-12-25T12:42:00Z","session":"p1","action":"feed.read","data":{"id":"f3"}}
+  feed.json 36d5a3b8596c4594b6182c38b5e3022e31dc0361b9b0a6d7fb72a355e1044084
+{"v":2,"seq":163,"at":"2026-12-25T12:43:00Z","session":"scheduler","action":"scheduler.defined","data":{"epic":"dk-2"}}
+  scheduler.json ca8222c7250b6c65497c4884a58ba86ab08e75361b3e7c7c69aa2d193b9a08f7
+{"v":2,"seq":164,"at":"2026-12-25T12:44:00Z","session":"","action":"bead.cost","data":{"project":"/work/shop","bead":"al-1","title":"Count","type":"task","closedAt":"2026-12-02T09:00:00Z","deliveryMinutes":null,"workingMinutes":3,"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}},"roles":[{"role":"main","runs":1,"workingMinutes":3,"purposes":[],"models":{"opus":{"outputTokens":7,"freshInputTokens":1,"cachedInputTokens":1}}}]}}
+answers.json {"format":4,"seq":134,"state":{"Last":9,"Waiting":[{"ID":"b8","Session":"s1","Text":"fonts landed","Kind":"","Change":""},{"ID":"b9","Session":"s1","Text":"menu is gone","Kind":"","Change":""},{"ID":"b3","Session":"s2","Text":"c7: a\n","Kind":"","Change":""},{"ID":"b4","Session":"s7","Text":"c9: Port 1\n","Kind":"","Change":""},{"ID":"b5","Session":"s14","Text":"Continue","Kind":"message","Change":"k9"}],"MessagesChanged":{"s10":133,"s14":129,"s3":131}}}
+costs.json {"format":3,"seq":99,"state":{"Projects":{}}}
+feed.json {"format":3,"seq":162,"state":{"Last":4,"Entries":[{"ID":"f2","At":"2026-12-25T11:28:00Z","Session":"s2","Name":"Fix fonts","Project":"/work/shop","Title":"Landed shop-13 on main","Text":"All green."},{"ID":"f4","At":"2026-12-25T12:41:00Z","Session":"s7","Name":"","Project":"/work/shop","Title":"Landed shop-15 on main","Text":"All green."}]}}
+merge.json {"format":5,"seq":99,"state":{"Waiting":[{"Session":"s2","Project":"/work/shop","Name":"cart"}]}}
+notifications.json {"format":3,"seq":99,"state":{"private":"abc","Devices":[]}}
+reports.json {"format":4,"seq":141,"state":{"Last":3,"Open":{},"InBead":{"r3":{"At":"2026-12-25T12:16:00Z","Text":"look","Files":["card.png"],"Bead":"dk-abc2"},"r9":{"At":"2026-12-01T09:00:00Z","Text":"Older","Bead":"dk-abc3"}},"Recovered":true}}
+resends.json {"format":3,"seq":158,"state":{"This":{"k10":{"seq":157,"at":"2026-12-25T12:37:00Z","session":"p1","action":"session.renamed","data":{}},"k11":{"seq":158,"at":"2026-12-25T12:38:00Z","session":"p1","action":"session.renamed","data":{}},"k7":{"seq":113,"at":"2026-12-25T11:53:00Z","session":"s2","action":"asks.posted","data":{"asks":[{"id":"c7"},{"id":"c8"}]}},"k8":{"seq":114,"at":"2026-12-25T11:54:00Z","session":"p1","action":"card.answered","data":{"card":"c7"}},"k9":{"seq":129,"at":"2026-12-25T12:09:00Z","session":"p1","action":"session.messaged","data":{"batch":"b5"}}},"Last":{"p1:5":{"seq":86,"at":"2026-12-25T11:26:00Z","session":"p1","action":"bead.prioritized","data":{"id":"al-1"}}}}}
+scheduler.json {"format":5,"seq":163,"state":{"On":true,"Slots":3,"Started":["dk-2","dk-8"],"Runs":[{"Epic":"dk-2","Title":"Phone app","Project":"/work/shop","StartedAt":"2026-12-25T11:48:00Z","Tabs":[{"Token":"dk-30","Window":"window:w3"},{"Token":"dk-10","Window":"window:w1"}],"Sessions":["s9","s15"],"Status":{"Standing":"blocked","State":"","Why":""},"Finished":true,"CardSinceDone":false,"Pasted":"","Block":"","Nudged":"2026-12-25T12:24:00Z","Resumed":"0001-01-01T00:00:00Z","Ended":"2026-12-25T12:25:00Z","Why":"tab gone"}]}}
+sessions.json {"format":6,"seq":161,"state":{"LastCard":11,"Board":[{"ID":"s2","Project":"/work/shop","Threads":[{"ID":"c3","Question":"Which port?","Settled":"sent","Answer":"9090","Reply":"b"},{"ID":"c7","Question":"Which port?","Settled":"sent","Answer":"8080","Reply":"a"},{"ID":"c8","Question":"Which port?","Settled":"withdrawn","Answer":"","Reply":""}],"FirstAsk":"c3","Tab":"","FirstPrompt":"","Linked":0,"Land":{"Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Note":"","Asked":false,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},"Ended":false,"ReplacedTab":"","Changed":18,"Removed":117,"LastStopped":117},{"ID":"s3","Project":"/work/shop","Threads":[{"ID":"c4","Question":"Which port?","Settled":"withdrawn","Answer":"","Reply":""}],"FirstAsk":"","Tab":"dk-3","FirstPrompt":"Build it","Linked":20,"Land":{"Requested":26,"Typed":0,"TypedAt":"2026-12-25T10:22:00Z","Note":"landing called off: new thread c4","Asked":false,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},"Ended":false,"ReplacedTab":"","Changed":24,"Removed":0,"LastStopped":0,"MessageClaimed":131},{"ID":"s5","Project":"/work/shop","Threads":[],"FirstAsk":"","Tab":"dk-5","FirstPrompt":"Build it","Linked":42,"Land":{"Requested":43,"Typed":44,"TypedAt":"2026-12-25T10:44:00Z","Note":"restart failed: no tab","Asked":false,"Pasted":"","HandOff":"go on","Opening":"dk-55","Next":"","Closed":false,"Over":true,"Failed":true,"CloseFailed":false,"Written":false,"Left":false},"Ended":false,"ReplacedTab":"","Changed":47,"Removed":134,"LastStopped":134},{"ID":"s7","Project":"/work/shop","Threads":[{"ID":"c9","Question":"Which port?","Settled":"sent","Answer":"Port 1","Reply":"Port 1"}],"FirstAsk":"","Tab":"dk-7","FirstPrompt":"Build it","Linked":58,"Land":{"Requested":148,"Typed":149,"TypedAt":"2026-12-25T12:29:00Z","Note":"rex could not close the tab: no server running","Asked":false,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":false,"Over":true,"Failed":false,"CloseFailed":true,"Written":false,"Left":false},"Ended":false,"ReplacedTab":"","Changed":151,"Removed":0,"LastStopped":0},{"ID":"s9","Project":"/work/shop","Threads":[],"FirstAsk":"","Tab":"dk-9","FirstPrompt":"Build it","Linked":62,"Land":{"Requested":63,"Typed":64,"TypedAt":"2026-12-25T11:04:00Z","Note":"","Asked":false,"Pasted":"","HandOff":"go on","Opening":"dk-10","Next":"dk-10","Closed":true,"Over":true,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},"Ended":true,"ReplacedTab":"dk-10","Changed":128,"Removed":0,"LastStopped":0},{"ID":"s15","Project":"/work/shop","Threads":[],"FirstAsk":"","Tab":"dk-10","FirstPrompt":"Build it","Linked":128,"Land":{"Requested":152,"Typed":153,"TypedAt":"2026-12-25T12:33:00Z","Note":"","Asked":false,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":true,"Left":true},"Ended":false,"ReplacedTab":"","Changed":153,"Removed":0,"LastStopped":0},{"ID":"s16","Project":"/work/shop","Threads":[{"ID":"c10","Question":"Which port?","Settled":"","Answer":"","Reply":""}],"FirstAsk":"c10","Tab":"","FirstPrompt":"","Linked":0,"Land":{"Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Note":"","Asked":false,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},"Ended":false,"ReplacedTab":"","Changed":0,"Removed":0,"LastStopped":0},{"ID":"s8","Project":"/work/shop","Threads":[{"ID":"c11","Question":"Which port?","Settled":"","Answer":"","Reply":""}],"FirstAsk":"c11","Tab":"","FirstPrompt":"","Linked":0,"Land":{"Requested":0,"Typed":0,"TypedAt":"0001-01-01T00:00:00Z","Note":"","Asked":false,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":false,"Over":false,"Failed":false,"CloseFailed":false,"Written":false,"Left":false},"Ended":false,"ReplacedTab":"","Changed":0,"Removed":0,"LastStopped":0}],"States":{"s11":{"State":{"status":"idle","project":"/work/shop"},"Changed":70,"IdleSince":1798196940000,"Off":true,"Claimed":false},"s14":{"State":{"status":"waiting","waitingFor":"input needed","lastMessage":"Done","lastPrompt":"Make it blue","project":"/work/shop"},"Changed":135,"IdleSince":0,"Off":false,"Claimed":false},"s15":{"State":{"status":"busy","lastPrompt":"Keep the tab open","project":"/work/shop"},"Changed":154,"IdleSince":0,"Off":false,"Claimed":false},"s3":{"State":{"status":"waiting","waitingFor":"permission prompt","lastMessage":"May I?"},"Changed":29,"IdleSince":0,"Off":false,"Claimed":true}},"Names":{"s14":{"Name":"Dark theme","Changed":157,"At":"2026-12-25T12:37:00Z","Change":"k10","Unsettled":true},"s2":{"Name":"Port talk","Changed":158,"At":"2026-12-25T12:38:00Z","Change":"k11","Unsettled":false}},"Stated":[{"ID":"s3","Project":"","Unflagged":0,"Removed":0,"Closed":false},{"ID":"s10","Project":"/work/shop","Unflagged":0,"Removed":133,"Closed":false},{"ID":"s11","Project":"/work/shop","Unflagged":70,"Removed":0,"Closed":false},{"ID":"s14","Project":"/work/shop","Unflagged":135,"Removed":0,"Closed":false},{"ID":"s15","Project":"/work/shop","Unflagged":0,"Removed":0,"Closed":false}],"Off":{"s11":true,"s3":true},"EndedAt":{"s2":18},"Tabs":{"dk-10":{"Started":{"token":"dk-10","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false},"dk-3":{"Started":{"token":"dk-3","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false},"dk-4":{"Started":{"token":"dk-4","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false},"dk-5":{"Started":{"token":"dk-5","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false},"dk-6":{"Started":{"token":"dk-6","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false},"dk-7":{"Started":{"token":"dk-7","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false},"dk-9":{"Started":{"token":"dk-9","window":"window:w1","project":"shop","dir":"/work/shop","mode":"auto","prompt":"Build it"},"Unused":false}},"Folders":["/work/shop","/work/blog"],"LeftRemoved":{"s13":true}}}
+transcripts.json {"format":3,"seq":99,"state":{"Projects":{"/work/shop":{"Sessions":{"s1":{"a1":{"id":"a1","session":"s1","bead":"al-1","role":"implementer","description":"Build al-1","startedAt":"2026-12-02T08:01:00Z","endedAt":"2026-12-02T08:03:00Z","turns":1,"workingMinutes":2,"size":300,"days":[{"day":"2026-12-02","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}]},"s1":{"id":"s1","session":"s1","bead":"","role":"main","description":"","startedAt":"2026-12-02T08:00:00Z","endedAt":"2026-12-02T08:05:00Z","turns":3,"workingMinutes":5,"size":900,"days":[{"day":"2026-12-02","newInput":10,"writtenInput":40,"cachedInput":200,"output":30}],"purpose":"build"}}}}}}}
+units.json {"format":3,"seq":142,"state":{"Statuses":{"/work/shop":{"dk-2":{"unit":"dk-2","project":"/work/shop","standing":"blocked"}}}}}

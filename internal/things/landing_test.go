@@ -32,29 +32,8 @@ func boardText(t *testing.T, s *things.Things) string {
 			Board jsontext.Value `json:"Board"`
 		} `json:"state"`
 	}
-	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &file, logjson.Reading), "expected sessions.json to be JSON")
+	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &file), "expected sessions.json to be JSON")
 	return string(file.State.Board)
-}
-
-func TestState_sessions_json_tells_an_emptied_board_from_a_new_one(t *testing.T) {
-	cases := []struct {
-		name  string
-		lines []log.Line
-		want  string
-	}{
-		{"a new board has no list", nil, "null"},
-		{"the last session having left, the list is empty", []log.Line{asked(1, "s1", "c1"), removed(2, "s1"),
-			leftRemoved(3, "s1")}, "[]"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			s := apply(t, c.lines...)
-
-			got := boardText(t, s)
-
-			require.Equal(t, c.want, got, "expected the Board of sessions.json")
-		})
-	}
 }
 
 // loadedWithBoard is the board a start gives on the state files of s with list
@@ -172,7 +151,7 @@ func filledSessions(t *testing.T, s *things.Things) []byte {
 		Seq    int            `json:"seq"`
 		State  jsontext.Value `json:"state"`
 	}
-	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &envelope, logjson.Reading), "expected sessions.json to be JSON")
+	require.NoError(t, json.Unmarshal(texts(t, s)["sessions"], &envelope), "expected sessions.json to be JSON")
 	envelope.State = state
 	text, err := json.Marshal(envelope, logjson.Writing)
 	require.NoError(t, err, "expected sessions.json to encode")
@@ -367,7 +346,7 @@ func writtenOf(t *testing.T, s *things.Things) bool {
 			Written bool `json:"Written"`
 		} `json:"Land"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions, logjson.Reading), "expected the Board to be a list")
+	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions), "expected the Board to be a list")
 	require.Len(t, sessions, 1, "expected one session on the board")
 	return sessions[0].Land.Written
 }

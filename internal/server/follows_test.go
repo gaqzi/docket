@@ -52,10 +52,10 @@ func askData(id, question, extra string) string {
 		`"why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]` + extra + `}`
 }
 
-// askedData is the data of an asks.posted line of okCall, with the format
+// askedData is the data of an asks.posted line of okCall, with its asks.
 // members and the asks.
-func askedData(format, asks string) string {
-	return `{` + format + `,"project":"/work/shop","source":"story-1","kind":"story","briefing":"` + briefing + `","asks":[` + asks + `]}`
+func askedData(asks string) string {
+	return `{"project":"/work/shop","source":"story-1","kind":"story","briefing":"` + briefing + `","asks":[` + asks + `]}`
 }
 
 func TestServer_a_follow_up_is_logged_with_the_quote_only_when_the_card_it_follows_is_final(t *testing.T) {
@@ -79,7 +79,7 @@ func TestServer_a_follow_up_is_logged_with_the_quote_only_when_the_card_it_follo
 			posted := e.postCall(okCall(okAsk("Which log?"), okAsk("Which host?").with(following("c1"))))
 
 			e.requireJSON(`{"ids":["c2","c3"],"url":"`+docketURL+`"}`, posted, 200)
-			want := askedData(`"format":"kind-follows"`, askData("c2", "Which log?", "")+","+askData("c3", "Which host?", `,"follows":"c1"`+c.quoted))
+			want := askedData(askData("c2", "Which log?", "") + "," + askData("c3", "Which host?", `,"follows":"c1"`+c.quoted))
 			require.Equal(t, decodeMap(t, want), e.lastData(), "expected the data of the call's line")
 			require.Equal(t, map[string]*cardQuote{"c1": nil, "c2": nil, "c3": {Card: "c1", Question: "Which port?", Answer: c.answer}}, e.quotes(), "expected c3 alone to quote c1")
 		})

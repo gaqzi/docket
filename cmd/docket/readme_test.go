@@ -23,7 +23,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/things"
 )
@@ -141,7 +140,7 @@ func earlierFiles() map[string]string {
 		"log-2026-03-09.jsonl": logText(11, slices.Concat([][3]string{
 			startedLine(`"closed":"log-2026-03-08.jsonl","seq":10,"card":"c1","apply":[{"file":"log-2026-03-08.jsonl","seqs":[2]}],"repeats":[]`),
 			keysLine(),
-			{"p1", "card.answered", `{"card":"c1","answer":"8080","change":"p1:3","format":"change"}`},
+			{"p1", "card.answered", `{"card":"c1","answer":"8080","change":"p1:3"}`},
 			{"p1", "session.sent", `{"session":"s1","batch":"b1"}`},
 		}, others(6))...),
 	}
@@ -185,7 +184,7 @@ func reportInFILE(repository string) map[string]string {
 	files["log-2026-03-10.jsonl"] = logText(21, slices.Concat([][3]string{
 		startedLine(`"closed":"log-2026-03-09.jsonl","seq":20,"card":"c1","batch":"b1","apply":[` + unpicked + `],"repeats":[]`),
 		keysLine(),
-		{"p1", "notifications.off", `{"endpoint":"https://push.example/a","change":"p1:9","format":"change"}`},
+		{"p1", "notifications.off", `{"endpoint":"https://push.example/a","change":"p1:9"}`},
 	}, others(17))...)
 	files["log.jsonl"] = logText(41, slices.Concat([][3]string{
 		startedLine(`"closed":"log-2026-03-10.jsonl","seq":40,"card":"c1","batch":"b1","apply":[` + unpicked + `],"repeats":[{"file":"log-2026-03-10.jsonl","seqs":[23]}]`),
@@ -256,7 +255,7 @@ func namedFiles(t *testing.T, text string) []string {
 			Repeats []rows `json:"repeats"`
 		} `json:"data"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(first), &line, logjson.Reading), "expected the copied log.jsonl to start with a log line, got %q", first)
+	require.NoError(t, json.Unmarshal([]byte(first), &line), "expected the copied log.jsonl to start with a log line, got %q", first)
 	var names []string
 	for _, r := range slices.Concat(line.Data.Apply, line.Data.Repeats) {
 		names = append(names, r.File)

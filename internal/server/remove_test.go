@@ -41,7 +41,7 @@ func (e *rexEnv) removed(change, session string) {
 }
 
 func removeLine(change, session string) loggedLine {
-	return loggedLine{"p1", "session.removed", map[string]any{"session": session, "change": change, "format": "change"}}
+	return loggedLine{"p1", "session.removed", map[string]any{"session": session, "change": change}}
 }
 
 // namingRequest is a remove whose body is body, such as `{"cards":["c1"]}`.

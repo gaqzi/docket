@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -45,7 +46,7 @@ func startAbout(t *testing.T, lines string, given ...func(*aboutEnv)) *aboutEnv 
 
 func (e *aboutEnv) serve() {
 	e.t.Helper()
-	l, err := log.Open(e.path, func(int, int) {})
+	l, err := log.Open(e.path, logline.Turn, func(int, int) {})
 	require.NoError(e.t, err, "expected the log to open")
 	e.log = &failingLog{Log: l}
 	e.clock = &testClock{}
@@ -722,19 +723,19 @@ func TestServer_a_state_line_holds_the_owner_s_message_in_the_format_prompt(t *t
 		want string
 	}{
 		{"a first message", stateWith("busy", "", ""), stateWith("idle", "Make it red", ""),
-			`{"status":"idle","format":"prompt","lastPrompt":"Make it red","project":"/work/shop"}`},
+			`{"status":"idle","lastPrompt":"Make it red","project":"/work/shop"}`},
 		{"a changed message", stateWith("idle", "Make it red", ""), stateWith("idle", "Make it blue", ""),
-			`{"status":"idle","format":"prompt","lastPrompt":"Make it blue","project":"/work/shop"}`},
+			`{"status":"idle","lastPrompt":"Make it blue","project":"/work/shop"}`},
 		{"an unchanged message", stateWith("busy", "Make it red", ""), stateWith("idle", "Make it red", ""),
-			`{"status":"idle","format":"prompt","samePrompt":true,"project":"/work/shop"}`},
+			`{"status":"idle","samePrompt":true,"project":"/work/shop"}`},
 		{"both unchanged", stateWith("busy", "Make it red", "Done."), stateWith("idle", "Make it red", "Done."),
-			`{"status":"idle","format":"prompt","samePrompt":true,"sameMessage":true,"project":"/work/shop"}`},
+			`{"status":"idle","samePrompt":true,"sameMessage":true,"project":"/work/shop"}`},
 		{"a new message beside an unchanged response", stateWith("busy", "Make it red", "Done."), stateWith("busy", "Make it blue", "Done."),
-			`{"status":"busy","format":"prompt","lastPrompt":"Make it blue","sameMessage":true,"project":"/work/shop"}`},
+			`{"status":"busy","lastPrompt":"Make it blue","sameMessage":true,"project":"/work/shop"}`},
 		{"no message of the owner", stateWith("idle", "Make it red", ""), stateWith("busy", "", "Done."),
 			`{"status":"busy","lastMessage":"Done.","project":"/work/shop"}`},
 		{"a format and a samePrompt sent by the client", stateWith("idle", "Make it red", ""),
-			`{"status":"busy","format":"prompt","samePrompt":true,"project":"/work/shop"}`,
+			`{"status":"busy","samePrompt":true,"project":"/work/shop"}`,
 			`{"status":"busy","project":"/work/shop"}`},
 	}
 	for _, tt := range tests {

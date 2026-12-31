@@ -20,7 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -78,7 +77,7 @@ func TestServer_sending_the_last_answer_starts_the_new_file(t *testing.T) {
 	var data struct {
 		Answers []map[string]string `json:"answers"`
 	}
-	require.NoError(t, json.Unmarshal(last.Data, &data, logjson.Reading), "expected the data of the send to decode")
+	require.NoError(t, json.Unmarshal(last.Data, &data), "expected the data of the send to decode")
 	require.Equal(t, []map[string]string{{"card": "c12", "answer": "Port 8080", "reply": "Port 8080"}}, data.Answers, "expected the answers in the line")
 	require.Equal(t, []string{"log.opened"}, e.fileActions(), "expected the new file to hold its first line alone")
 	require.Equal(t, 42, e.logged()[0].Seq, "expected the seqs to run on")
@@ -316,7 +315,7 @@ func standings(t *testing.T, rows []logged) []string {
 			continue
 		}
 		var data unitStanding
-		require.NoError(t, json.Unmarshal(r.Data, &data, logjson.Reading), "expected the status data to decode")
+		require.NoError(t, json.Unmarshal(r.Data, &data), "expected the status data to decode")
 		got = append(got, data.Unit+" "+data.Standing)
 	}
 	return got
@@ -706,11 +705,11 @@ func everyRow() []row {
 		of("s2", "session.ended"),
 		{"s2", "session.named", `{"name":"Fix fonts"}`},
 
-		state("s14", `{"status":"busy","lastMessage":"Done","lastPrompt":"Make it red","format":"prompt","project":"/work/shop"}`),
-		state("s14", `{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","format":"prompt","project":"/work/shop"}`),
+		state("s14", `{"status":"busy","lastMessage":"Done","lastPrompt":"Make it red","project":"/work/shop"}`),
+		state("s14", `{"status":"idle","sameMessage":true,"lastPrompt":"Make it blue","project":"/work/shop"}`),
 		{"s14", "session.named", `{"name":"Fix colours"}`},
 		{"p1", "session.messaged", `{"session":"s14","batch":"b3","text":"Continue"}`},
-		{"p1", "session.renamed", `{"change":"p1:7","format":"change","session":"s14","name":"Dark theme"}`},
+		{"p1", "session.renamed", `{"change":"p1:7","session":"s14","name":"Dark theme"}`},
 		{"s14", "session.rename-settled", `{"change":"p1:7"}`},
 	}, typed("s3", "dk-3"), []row{
 		ask("s3", "c4"),
@@ -754,13 +753,13 @@ func everyRow() []row {
 
 		reportRow("r1", "look"),
 		reportRow("r2", "The row is cut"),
-		{"", "report.reviewed", `{"id":"r2","format":"outcome","bead":"dk-abc1"}`},
+		{"", "report.reviewed", `{"id":"r2","bead":"dk-abc1"}`},
 		{"", "report.closed", `{"id":"r2","bead":"dk-abc1"}`},
 		{"", "report.recovered", `{"id":"r9","bead":"dk-abc2"}`},
 		{"", "reports.recovered", `{}`},
 		{"docket", "status", `{"unit":"dk-1","project":"/work/shop","standing":"working"}`},
 		{"p1", "file.opened", `{"session":"s1","project":"/work/shop","path":"a.go","status":200}`},
-		{"p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5","format":"change"}`},
+		{"p1", "bead.prioritized", `{"id":"al-1","project":"/work/shop","priority":0,"change":"p1:5"}`},
 		{"p1", "scheduler.switched", `{"on":true}`},
 		{"p1", "scheduler.slots", `{"slots":3}`},
 		{"scheduler", "scheduler.started", `{"epic":"al-9","title":"A story","project":"/work/shop","token":"dk-30","window":"window:w1","session":"s13"}`},

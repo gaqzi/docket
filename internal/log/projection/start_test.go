@@ -9,6 +9,7 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logline"
 
 	"github.com/stretchr/testify/require"
 )
@@ -120,7 +121,7 @@ func openLogIn(t *testing.T, folder string, files map[string]string) (*log.Log, 
 		require.NoError(t, os.WriteFile(path, []byte(text), 0o600), "setup: write %s", name)
 	}
 	path := filepath.Join(folder, current)
-	opened, err := log.Open(path, func(int, int) {})
+	opened, err := log.Open(path, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: open the log")
 	return opened, projection.Beside(path)
 }

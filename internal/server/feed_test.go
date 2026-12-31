@@ -83,7 +83,7 @@ func TestServer_an_entry_is_answered_with_its_id_and_logged_with_its_data_under_
 		{"of a session with no name, sent with no change id", otherRows(1), "",
 			map[string]any{"id": "f1", "project": "/work/shop", "name": "", "title": entryTitle, "text": entryText}},
 		{"of a named session, sent with a change id", []row{{"s1", "session.named", `{"name":"Fix fonts"}`}}, "s1:1",
-			map[string]any{"change": "s1:1", "format": "change", "id": "f1", "project": "/work/shop", "name": "Fix fonts", "title": entryTitle, "text": entryText}},
+			map[string]any{"change": "s1:1", "id": "f1", "project": "/work/shop", "name": "Fix fonts", "title": entryTitle, "text": entryText}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -280,7 +280,7 @@ func TestServer_marking_an_entry_read_takes_it_off_the_feed_and_logs_a_line_of_t
 	lines := e.logged()
 	require.Len(t, lines, 3, "expected one line for the read")
 	require.Equal(t, []string{"p1", "feed.read"}, []string{lines[2].Session, lines[2].Action}, "expected the line tagged with the page")
-	require.Equal(t, map[string]any{"change": "p1:1", "format": "change", "id": "f1"}, e.lastData(), "expected the line's data")
+	require.Equal(t, map[string]any{"change": "p1:1", "id": "f1"}, e.lastData(), "expected the line's data")
 	require.Equal(t, []string{"f2"}, e.feedIDs(), "expected only the other entry left")
 }
 

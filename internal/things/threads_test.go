@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/things"
 )
@@ -103,7 +102,7 @@ func threadsKept(t *testing.T, s *things.Things) map[string][]threadKept {
 		ID      string       `json:"ID"`
 		Threads []threadKept `json:"Threads"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions, logjson.Reading), "expected the Board to be a list")
+	require.NoError(t, json.Unmarshal([]byte(boardText(t, s)), &sessions), "expected the Board to be a list")
 	of := map[string][]threadKept{}
 	for _, sess := range sessions {
 		of[sess.ID] = sess.Threads

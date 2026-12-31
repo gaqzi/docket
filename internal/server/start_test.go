@@ -56,6 +56,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -166,7 +167,7 @@ func (e *rexEnv) serve() {
 
 func openLog(path string, now func() time.Time) (*log.Log, error) {
 	if now == nil {
-		return log.Open(path, func(int, int) {})
+		return log.Open(path, logline.Turn, func(int, int) {})
 	}
 	file, err := os.OpenFile(path, os.O_RDWR|os.O_APPEND|os.O_CREATE, 0o600)
 	if err != nil {
@@ -176,7 +177,7 @@ func openLog(path string, now func() time.Time) (*log.Log, error) {
 	if err != nil {
 		return nil, err
 	}
-	return log.New(file, raw, now, func(int, int) {})
+	return log.New(file, raw, now, logline.Turn, func(int, int) {})
 }
 
 func (e *rexEnv) restarted() {
@@ -383,7 +384,7 @@ func TestServer_a_started_session_opens_a_docket_tab_and_shows_on_the_board_once
 	e.requireJSON(e.loadedBoard(1), before, 200)
 	e.requireJSON(`{}`, linked, 200)
 	require.Equal(t, []loggedLine{
-		{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": start.TabLabel, "window": "window:w1",
+		{"p1", "session.started", map[string]any{"change": "p1:1", "token": start.TabLabel, "window": "window:w1",
 			"project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt}},
 		{"claude-1", "session.linked", map[string]any{"tab": start.TabLabel}},
 	}, e.lines(), "one line for the start and one for the link")
@@ -512,7 +513,7 @@ func TestServer_a_resent_start_logs_the_tab_an_earlier_try_opened_and_opens_no_o
 			require.Equal(t, []string{"ls --json", "window ls", "window new", "ls --json", "window ls"}, e.commands(), "one tab opened, and found by the resend")
 			tabLabel := e.openedTabLabel()
 			e.requireJSON(`{"token":"`+tabLabel+`","window":"window:w1"}`, got, 200)
-			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "format": "change", "token": tabLabel, "window": "window:w1",
+			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "token": tabLabel, "window": "window:w1",
 				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "the tab logged as this start's")
 		})
 	}

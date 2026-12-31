@@ -1,7 +1,9 @@
 // The bytes of the log's lines and of the state files. The files of
-// testdata/v1-bytes are what docket wrote with encoding/json, and are never
-// written again from other code: a line or a state file that differs from them
-// is one docket no longer writes as it did.
+// testdata/v2-bytes are what docket writes. They change only when a form changes
+// on purpose, with a new version of the line or a new format number of the state
+// file. A line or a state file that differs from them otherwise is one docket no
+// longer writes as it did. The files of testdata/v1-bytes are read by
+// read_test.go and are never written again.
 
 package things_test
 
@@ -29,42 +31,42 @@ import (
 
 func TestState_writes_each_line_of_the_two_days_and_its_state_files_byte_for_byte(t *testing.T) {
 	t.Parallel()
-	want, err := os.ReadFile("testdata/v1-bytes/two-days.txt")
-	require.NoError(t, err, "setup: read the bytes v1 wrote")
+	want, err := os.ReadFile("testdata/v2-bytes/two-days.txt")
+	require.NoError(t, err, "setup: read the bytes expected")
 	rec := newRecording(t)
 
 	rec.writeLines(t, append(everyAction(), nextDay()...))
 
-	require.Equal(t, string(want), rec.ended(t), "expected each line and state file as v1 wrote it")
+	require.Equal(t, string(want), rec.ended(t), "expected each line and state file as expected")
 }
 
 // Every Go type docket logs as the data of a line is here, but the server's
 // fileOpened, which only the server can build.
 func TestState_writes_each_type_of_data_and_its_state_files_byte_for_byte(t *testing.T) {
 	t.Parallel()
-	want, err := os.ReadFile("testdata/v1-bytes/types.txt")
-	require.NoError(t, err, "setup: read the bytes v1 wrote")
+	want, err := os.ReadFile("testdata/v2-bytes/types.txt")
+	require.NoError(t, err, "setup: read the bytes expected")
 	rec := newRecording(t)
 
 	// The message and prompt the full session.state line says are unchanged.
 	rec.write(t, minute(0), "s1", logline.ActionSessionState, logline.SessionStateLine{
-		Status: "idle", LastMessage: odd, LastPrompt: odd, Format: logline.FormatPrompt})
+		Status: "idle", LastMessage: odd, LastPrompt: odd})
 	rec.writeFullAndEmpty(t, ofEachType())
 
-	require.Equal(t, string(want), rec.ended(t), "expected each line and state file as v1 wrote it")
+	require.Equal(t, string(want), rec.ended(t), "expected each line and state file as expected")
 }
 
-// A raw value keeps the texts it was written with and a name that stands twice.
+// A raw value is written compact, with its strings as docket writes any.
 func TestState_writes_a_raw_value_of_a_line_byte_for_byte(t *testing.T) {
 	t.Parallel()
-	want, err := os.ReadFile("testdata/v1-bytes/raw.txt")
-	require.NoError(t, err, "setup: read the bytes v1 wrote")
+	want, err := os.ReadFile("testdata/v2-bytes/raw.txt")
+	require.NoError(t, err, "setup: read the bytes expected")
 	rec := newRecording(t)
 
 	rec.write(t, minute(0), "p1", logline.ActionReportFiled,
-		jsontext.Value(`{ "id": "r1", "text": "a", "text": "\/ \u0041 <", "build": "abc", "attachments": [] }`))
+		jsontext.Value(`{ "id": "r1", "text": "\/ \u0041 <", "build": "abc", "attachments": [] }`))
 
-	require.Equal(t, string(want), rec.ended(t), "expected the line and each state file as v1 wrote it")
+	require.Equal(t, string(want), rec.ended(t), "expected the line and each state file as expected")
 }
 
 // recording is a log and the board its lines are applied to, and a text of what
@@ -105,7 +107,7 @@ func (r *recording) writeFullAndEmpty(t *testing.T, rows []filledLine) {
 func newRecording(t *testing.T) *recording {
 	t.Helper()
 	r := &recording{file: &memory{}, board: things.New(), files: map[string][]byte{}}
-	l, err := log.New(r.file, nil, func() time.Time { return r.now }, func(int, int) {})
+	l, err := log.New(r.file, nil, func() time.Time { return r.now }, logline.Turn, func(int, int) {})
 	require.NoError(t, err, "setup: an empty log")
 	r.log = l
 	return r
@@ -192,8 +194,8 @@ func unset(v reflect.Value, path string) []string {
 	return found
 }
 
-// odd is a text that v1 writes in its own way: what it escapes for a browser,
-// U+2028 and a byte that is not UTF-8.
+// odd is a text with what a browser would have escaped, U+2028 and a byte that is
+// not UTF-8.
 const odd = "a <b> & c\u2028d\xff"
 
 // filledLine is a line with every field of its data set.
@@ -205,7 +207,7 @@ type filledLine struct {
 // ofEachType is a line of each type, in an order in which the board takes most of
 // them.
 func ofEachType() []filledLine {
-	marked := func(id string) logline.Mark { return logline.Mark{Change: id, Format: "change"} }
+	marked := func(id string) logline.Mark { return logline.Mark{Change: id} }
 	at := time.Date(2026, time.December, 20, 9, 30, 0, 1000, time.UTC)
 	tests := 2
 	ask := func(id string) logline.Ask {
@@ -227,18 +229,18 @@ func ofEachType() []filledLine {
 		{"p1", logline.ActionNotifyOn, logline.TurnedOn{Mark: marked("k2"), Device: device("https://push.example/a")}},
 		{"p1", logline.ActionNotifyOff, logline.TurnedOff{Mark: marked("k3"), Endpoint: "https://push.example/a"}},
 		{"docket", logline.ActionForgotten, logline.Forgotten{Endpoint: "https://push.example/none"}},
-		{"s1", logline.ActionPosted, logline.Posted{Change: "k4", Format: "kind-change-follows-topic", Project: "/work/<shop>",
+		{"s1", logline.ActionPosted, logline.Posted{Change: "k4", Project: "/work/<shop>",
 			Source: odd, Topic: odd, Kind: "story", Briefing: odd, Blocks: odd, Asks: []logline.Ask{ask("c1"), ask("c2")}}},
 		{"p1", logline.ActionAnswered, logline.Answered{Mark: marked("k5"), Thread: "c1", Answer: odd}},
 		{"p1", logline.ActionParked, logline.Parked{Mark: marked("k6"), Thread: "c2"}},
 		{"p1", logline.ActionUndone, logline.Undone{Mark: marked("k7"), Thread: "c2"}},
-		{"p1", logline.ActionSent, logline.Sent{Change: "k8", Format: "answers-change", Session: "s1", Prompt: "b1",
+		{"p1", logline.ActionSent, logline.Sent{Change: "k8", Session: "s1", Prompt: "b1",
 			Answers: []logline.SentAnswer{{Thread: "c1", Answer: odd, Reply: odd}}}},
-		{"s1", logline.ActionClaimed, logline.Claimed{Prompt: "b1", Format: "kind", Kind: "message"}},
+		{"s1", logline.ActionClaimed, logline.Claimed{Prompt: "b1", Kind: "message"}},
 		{"s1", logline.ActionWithdrawn, logline.Withdrawn{Mark: marked("k9"), Threads: []string{"c2"}}},
 		{"s1", logline.ActionSessionState, logline.SessionStateLine{
 			Status: "idle", WaitingFor: odd, LastMessage: odd, LastPrompt: odd, Project: "/work/<shop>",
-			Format: "prompt", SamePrompt: true, SameMessage: true}},
+			SamePrompt: true, SameMessage: true}},
 		{"p1", logline.ActionStarted, logline.Started{Mark: marked("k11"), TabLabel: "dk-1", Tab: "window:w1", Project: odd, Dir: "/work/<shop>",
 			Mode: "auto", Prompt: odd}},
 		{"s2", logline.ActionLinked, logline.Linked{TabLabel: "dk-1"}},
@@ -257,16 +259,16 @@ func ofEachType() []filledLine {
 		{"p1", logline.ActionClosed, logline.Closed{Mark: marked("k14"), Session: "s2", Tab: "window:w1"}},
 		{"s2", logline.ActionReplaced, logline.Replaced{TabLabel: "dk-2", CloseError: odd}},
 		{"s2", logline.ActionCloseFailed, logline.CloseFailed{Error: odd}},
-		{"s2", logline.ActionLandCalledOff, logline.CalledOff{Format: "branch", Thread: "c3", Branch: odd}},
+		{"s2", logline.ActionLandCalledOff, logline.CalledOff{Thread: "c3", Branch: odd}},
 		{"s2", logline.ActionCloseLeft, struct{}{}},
 		{"s2", logline.ActionLandFailed, struct{}{}},
 		{"s2", logline.ActionDocketOff, struct{}{}},
 		{"s2", logline.ActionEnded, struct{}{}},
 		{"p1", logline.ActionRemoved, logline.Removed{Mark: marked("k15"), Session: "s1", Threads: []string{"c1"}}},
-		{"s1", logline.ActionSessionLeft, logline.SessionLeft{Format: "removed", Removed: true}},
-		{"p1", logline.ActionReportFiled, logline.Filed{Change: "k16", Format: "page-commit-change", ID: "r1", Text: odd,
+		{"s1", logline.ActionSessionLeft, logline.SessionLeft{Removed: true}},
+		{"p1", logline.ActionReportFiled, logline.Filed{Change: "k16", ID: "r1", Text: odd,
 			Build: odd, PageCommit: odd, Attachments: []string{odd}, Page: "folder", Model: raw, Messages: raw, Scroll: raw}},
-		{"", logline.ActionReviewed, logline.Reviewed{ID: "r1", Format: "outcome", Bead: "dk-abc"}},
+		{"", logline.ActionReviewed, logline.Reviewed{ID: "r1", Bead: "dk-abc"}},
 		{"", logline.ActionReportClosed, logline.ReportClosed{ID: "r1", Bead: "dk-abc"}},
 		{"", logline.ActionReportRecovered, logline.ReportRecovered{ID: "r9", At: &at, Text: odd, Files: []string{odd}, Bead: "dk-abd"}},
 		{"s3", logline.ActionFeedPosted, logline.FeedPosted{Mark: marked("k17"), ID: "f1", Project: "/work/<shop>", Name: odd, Title: odd, Text: odd}},

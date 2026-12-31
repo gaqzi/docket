@@ -117,7 +117,6 @@ func TestSeen_Apply_refuses_a_line_it_cannot_keep_and_keeps_nothing(t *testing.T
 		text string
 	}{
 		{"data that is no Reply", `{"card":7,"change":"k1","format":"change"}`, "data of card.answered is not valid"},
-		{"a mark of an unknown format", `{"card":"c1","change":"k1","format":"later"}`, `data of card.answered has an unknown format "later"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -180,7 +179,6 @@ func TestSeen_Remember_refuses_a_line_it_cannot_keep_and_keeps_nothing(t *testin
 		text string
 	}{
 		{"data that is no Reply", `{"card":7,"change":"k1","format":"change"}`, "data of card.answered is not valid"},
-		{"a mark of an unknown format", `{"card":"c1","change":"k1","format":"later"}`, `data of card.answered has an unknown format "later"`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

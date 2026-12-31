@@ -1165,7 +1165,7 @@ func (s *server) logAsks(w http.ResponseWriter, id string, req askRequest) (answ
 		s.failures.Write(w, err)
 		return changeAnswer{}, reports, false, false
 	}
-	posted := logline.Posted{Mark: logline.PostedMarkOf(id, req.Topic, asks), Project: req.Project, Source: req.Source, Topic: req.Topic, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
+	posted := logline.Posted{Mark: logline.MarkOf(id), Project: req.Project, Source: req.Source, Topic: req.Topic, Kind: req.Kind, Briefing: req.Briefing, Asks: asks}
 	line, err := s.record(req.Session, logline.ActionPosted, posted)
 	if err != nil {
 		s.failures.Write(w, err)
@@ -1274,7 +1274,7 @@ func (s *server) postSend(w http.ResponseWriter, r *http.Request) {
 	if s.answerResent(w, mark.Change) {
 		return
 	}
-	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: logline.SentMarkOf(mark.Change), Session: r.PathValue("session"), Prompt: s.board.Prompts.NextID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
+	s.applyChange(w, page, logline.ActionSent, logline.Sent{Mark: mark, Session: r.PathValue("session"), Prompt: s.board.Prompts.NextID(), Answers: s.board.Thread.Answers(r.PathValue("session"))})
 }
 
 // sentAnswer names the prompt the answers were sent as.

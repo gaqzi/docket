@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -57,7 +58,7 @@ func TestServer_an_ask_call_s_kind_is_logged_and_shown_on_each_card_as_written(t
 
 			e.requireJSON(`{"ids":["c1","c2"],"url":"`+docketURL+`"}`, posted, 200)
 			data := decodeMap(t, string(e.logged()[0].Data))
-			require.Equal(t, [2]any{"kind", c.kind}, [2]any{data["format"], data["kind"]}, "expected the format and kind of the asks.posted line")
+			require.Equal(t, c.kind, data["kind"], "expected the kind of the asks.posted line")
 			require.Equal(t, [][2]any{{"c1", c.kind}, {"c2", c.kind}}, e.cardFields("kind"), "expected each card of the call with its kind")
 		})
 	}
@@ -81,8 +82,10 @@ func refusedStart(t *testing.T, lines string) error {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "log.jsonl")
 	writeFile(t, path, lines)
-	l, err := log.Open(path, func(int, int) {})
-	require.NoError(t, err, "expected the log to open")
+	l, err := log.Open(path, logline.Turn, func(int, int) {})
+	if err != nil {
+		return err
+	}
 	_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
 	return err
 }

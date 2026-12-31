@@ -28,7 +28,7 @@ func TestRead_takes_of_an_older_line_what_it_took(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			raw := `{"seq":1,"at":"2026-12-17T10:00:00Z","session":"p1","action":"card.answered","data":{}}` + "\n" +
 				`{"seq":2,"at":"2026-12-17T10:00:00Z","session":"p1","action":"card.answered","data":` + tt.data + `}` + "\n"
-			opened, err := log.New(nil, []byte(raw), time.Now, func(int, int) {})
+			opened, err := log.New(nil, []byte(raw), time.Now, logline.Turn, func(int, int) {})
 			require.NoError(t, err, "expected New to read the lines")
 
 			var got logline.Answered

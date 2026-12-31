@@ -154,7 +154,7 @@ func TestPriority_is_set_with_bd_update_in_the_beads_project_and_logged(t *testi
 			lines := b.prioritized()
 			require.Len(t, lines, 1, "expected one bead.prioritized line")
 			require.Equal(t, []any{3, "p1"}, []any{lines[0].Seq, lines[0].Session}, "expected the line's seq and the page as its session")
-			require.Equal(t, map[string]any{"id": "al-1", "project": ranIn, "priority": float64(tt.priority), "change": "p1:1", "format": "change"},
+			require.Equal(t, map[string]any{"id": "al-1", "project": ranIn, "priority": float64(tt.priority), "change": "p1:1"},
 				decodeMap(t, string(lines[0].Data)), "expected the line's data")
 		})
 	}

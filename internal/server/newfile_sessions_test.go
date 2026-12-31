@@ -14,7 +14,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -159,7 +158,7 @@ func (e *env) namesLogged() []string {
 		var data struct {
 			Name string `json:"name"`
 		}
-		require.NoError(e.t, json.Unmarshal(l.Data, &data, logjson.Reading), "expected the name data to decode")
+		require.NoError(e.t, json.Unmarshal(l.Data, &data), "expected the name data to decode")
 		got = append(got, l.Session+": "+data.Name)
 	}
 	return got
@@ -200,7 +199,7 @@ func (e *env) statesLogged() map[string][]stateData {
 			continue
 		}
 		var data stateData
-		require.NoError(e.t, json.Unmarshal(l.Data, &data, logjson.Reading), "expected the state data to decode")
+		require.NoError(e.t, json.Unmarshal(l.Data, &data), "expected the state data to decode")
 		got[l.Session] = append(got[l.Session], data)
 	}
 	return got

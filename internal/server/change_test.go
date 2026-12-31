@@ -26,7 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
-	"docket/internal/server"
+	"docket/internal/logline"
 )
 
 const changeHeader = "Docket-Change"
@@ -143,7 +143,7 @@ func TestServer_a_stored_change_sent_by_two_tabs_is_logged_once(t *testing.T) {
 
 	e.requireEachJSON(`{}`, got, 200)
 	require.Len(t, e.logged(), 3, "expected two asks and one answered line")
-	require.Equal(t, []map[string]any{{"card": "c1", "answer": "yes", "change": "p1:1", "format": "change"}}, e.loggedData("p1:1"), "expected the one card.answered line for c1")
+	require.Equal(t, []map[string]any{{"card": "c1", "answer": "yes", "change": "p1:1"}}, e.loggedData("p1:1"), "expected the one card.answered line for c1")
 }
 
 func TestServer_a_change_resent_with_the_same_id_is_answered_as_before_and_logged_once(t *testing.T) {
@@ -307,7 +307,7 @@ func TestServer_a_refused_change_is_not_remembered(t *testing.T) {
 			e.requireRefused(first, tt.status, tt.error)
 			e.requireRefused(second, tt.status, tt.error)
 			e.requireJSON(`{}`, applied, 200)
-			require.Equal(t, []map[string]any{{"card": "c2", "answer": "yes", "change": "p1:5", "format": "change"}}, e.loggedData("p1:5"), "expected only the change that was applied to be logged")
+			require.Equal(t, []map[string]any{{"card": "c2", "answer": "yes", "change": "p1:5"}}, e.loggedData("p1:5"), "expected only the change that was applied to be logged")
 		})
 	}
 }
@@ -467,13 +467,13 @@ func TestServer_a_report_copy_still_uploading_when_the_other_is_filed_gets_that_
 	e.requireReportFolders("r1")
 }
 
-func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the_header_was_sent(t *testing.T) {
+func TestServer_a_logged_line_carries_the_change_id_only_when_the_header_was_sent(t *testing.T) {
 	answered := []request{answerRequest("c1", "yes")}
 	report := func(data map[string]any) map[string]any {
 		maps.Copy(data, wantLine("r1", "slow on bus"))
 		return data
 	}
-	asked := decodeMap(t, `{"format":"kind","project":"/work/shop","source":"story-1","kind":"story","briefing":"`+briefing+`","asks":[{"id":"c3","question":"Which disk?","options":["8080","9090"],`+
+	asked := decodeMap(t, `{"project":"/work/shop","source":"story-1","kind":"story","briefing":"`+briefing+`","asks":[{"id":"c3","question":"Which disk?","options":["8080","9090"],`+
 		`"recommendation":"Use 8080","why":"It is free on every machine.","details":[{"title":"Today","body":"We log everything at info."}]}]}`)
 	ownMark := withdrawRequest(`{"cards":["c1"],"change":"k9","format":"change"}`)
 	tests := []struct {
@@ -481,17 +481,15 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 		state []request
 		send  request
 		want  map[string]any
-		// format is the line's format when the header was sent.
-		format string
 	}{
-		{"an answer", nil, answerRequest("c1", "yes"), map[string]any{"card": "c1", "answer": "yes"}, "change"},
-		{"a later", nil, laterRequest("c1"), map[string]any{"card": "c1"}, "change"},
-		{"an undo", answered, undoRequest(""), map[string]any{"card": "c1"}, "change"},
-		{"a send", answered, sendRequest("s1"), map[string]any{"session": "s1", "batch": "b1", "format": "answers",
-			"answers": []any{map[string]any{"card": "c1", "answer": "yes", "reply": "yes"}}}, "answers-change"},
-		{"a report", nil, reportRequest(t, "slow on bus"), report(map[string]any{}), "page-commit-change"},
-		{"asks", nil, asksRequest(okCall(okAsk("Which disk?"))), asked, "kind-change"},
-		{"a withdraw whose body names a change", nil, ownMark, map[string]any{"cards": []any{"c1"}}, "change"},
+		{"an answer", nil, answerRequest("c1", "yes"), map[string]any{"card": "c1", "answer": "yes"}},
+		{"a later", nil, laterRequest("c1"), map[string]any{"card": "c1"}},
+		{"an undo", answered, undoRequest(""), map[string]any{"card": "c1"}},
+		{"a send", answered, sendRequest("s1"), map[string]any{"session": "s1", "batch": "b1",
+			"answers": []any{map[string]any{"card": "c1", "answer": "yes", "reply": "yes"}}}},
+		{"a report", nil, reportRequest(t, "slow on bus"), report(map[string]any{})},
+		{"asks", nil, asksRequest(okCall(okAsk("Which disk?"))), asked},
+		{"a withdraw whose body names a change", nil, ownMark, map[string]any{"cards": []any{"c1"}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name+" without the header", func(t *testing.T) {
@@ -508,11 +506,11 @@ func TestServer_a_logged_line_carries_the_change_id_and_its_format_only_when_the
 			e := twoCards(t)
 			e.given(tt.state...)
 			want := maps.Clone(tt.want)
-			maps.Copy(want, map[string]any{"change": "p1:4", "format": tt.format})
+			want["change"] = "p1:4"
 
 			e.given(changed("p1:4", tt.send))
 
-			require.Equal(t, want, e.lastData(), "expected the line's data with its change and format")
+			require.Equal(t, want, e.lastData(), "expected the line's data with its change")
 		})
 	}
 }
@@ -674,10 +672,7 @@ func TestServer_New_refuses_a_line_of_a_format_it_does_not_know(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "log.jsonl")
 			writeFile(t, path, postedLine+answeredLine("2", `{"card":"c1","answer":"yes"}`)+tt.line)
-			l, err := log.Open(path, func(int, int) {})
-			require.NoError(t, err, "expected the log to open")
-
-			_, err = server.New(l, &testClock{}, docketURL, filepath.Join(dir, "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))
+			_, err := log.Open(path, logline.Turn, func(int, int) {})
 
 			requireErrorPrefix(t, err, "cannot read log line 3:")
 		})

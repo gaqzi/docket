@@ -109,15 +109,6 @@ func TestUnits_a_unit_left_line_takes_out_the_unit_of_its_project_alone(t *testi
 	require.Equal(t, []log.Entry{left("/work/moon", "dk-1"), left("/work/tides", "dk-2")}, u.Over(noneFound), "expected the other two units")
 }
 
-func TestUnits_Standings_reads_a_status_logged_with_a_name_twice(t *testing.T) {
-	u, _ := told(t, logline.ActionStatus, `{"unit":"dk-1","project":"/work/tides","standing":"working","standing":"done"}`)
-
-	got := u.Standings()
-
-	require.Equal(t, map[[2]string]work.Standing{{"/work/tides", "dk-1"}: {Unit: "dk-1", Project: "/work/tides", Standing: "done"}}, got,
-		"expected the last of the two to count")
-}
-
 func TestUnits_keep_no_project_in_their_state_file_once_its_last_unit_has_left(t *testing.T) {
 	u, set := told(t, logline.ActionStatus, `{"unit":"dk-1","project":"/work/tides"}`)
 	require.NoError(t, set.Apply(unitsLine(2, logline.ActionUnitLeft, `{"project":"/work/tides","unit":"dk-1"}`)), "expected Apply to take the line")

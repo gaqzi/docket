@@ -31,7 +31,7 @@ func TestServer_a_reports_connection_is_kept_in_page_json_and_served_with_the_re
 	e.requireJSON(`{"id":"r1"}`, got, 200)
 	require.Equal(t, decodeMap(t, pageWith(`,"connection":`+oneLoad)), e.storedPage("r1"), "expected page.json to hold the connection as sent")
 	require.Equal(t, e.storedPage("r1")["connection"], decodeMap(t, restored.body)["connection"], "expected the report read back to hold the connection")
-	wantLine := map[string]any{"id": "r1", "text": "cards jump", "build": "def456", "pageCommit": "unknown", "attachments": []any{}, "page": "folder", "format": "page-commit"}
+	wantLine := map[string]any{"id": "r1", "text": "cards jump", "build": "def456", "pageCommit": "unknown", "attachments": []any{}, "page": "folder"}
 	require.Equal(t, wantLine, e.lastData(), "expected the report's line to hold nothing of the connection")
 }
 

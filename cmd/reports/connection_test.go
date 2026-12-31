@@ -59,7 +59,7 @@ func filedWithPage(t *testing.T, page string) (logPath, pagePath string) {
 	t.Helper()
 	dir := t.TempDir()
 	logPath = filepath.Join(dir, "log.jsonl")
-	writeReportFile(t, logPath, `{"seq":1,"at":"A","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"}}`+"\n")
+	writeReportFile(t, logPath, `{"seq":1,"at":"2026-01-01T00:00:01Z","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"}}`+"\n")
 	pagePath = filepath.Join(dir, "reports", "r1", "page.json")
 	writeReportFile(t, pagePath, page)
 	return logPath, pagePath
@@ -75,7 +75,7 @@ func connectionListed(t *testing.T, page string) string {
 	err := run([]string{"--log", logPath}, &stdout, io.Discard)
 
 	require.NoError(t, err, "expected the listing")
-	section, found := strings.CutPrefix(stdout.String(), "r1 A def456 cards jump\npage commit: unknown\n")
+	section, found := strings.CutPrefix(stdout.String(), "r1 2026-01-01T00:00:01Z def456 cards jump\npage commit: unknown\n")
 	require.True(t, found, "expected the block to start with its header and page commit, got:\n%s", stdout.String())
 	section, found = strings.CutSuffix(section, "files:\n  "+pagePath+"\nactions before it:\n")
 	require.True(t, found, "expected the block to end with its files and actions, got:\n%s", stdout.String())
@@ -311,8 +311,8 @@ func FuzzRun_prints_no_control_character_from_a_page(f *testing.F) {
 func TestRun_lists_every_report_when_a_page_json_cannot_be_read(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "log.jsonl")
-	writeReportFile(t, logPath, `{"seq":1,"at":"A","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"}}`+"\n"+
-		`{"seq":2,"at":"B","session":"s1","action":"report.filed","data":{"id":"r2","text":"cards stick","build":"def456"}}`+"\n")
+	writeReportFile(t, logPath, `{"seq":1,"at":"2026-01-01T00:00:01Z","session":"s1","action":"report.filed","data":{"id":"r1","text":"cards jump","build":"def456"}}`+"\n"+
+		`{"seq":2,"at":"2026-01-01T00:00:02Z","session":"s1","action":"report.filed","data":{"id":"r2","text":"cards stick","build":"def456"}}`+"\n")
 	// A directory in the place of page.json is there and cannot be read.
 	pagePath := filepath.Join(dir, "reports", "r1", "page.json")
 	require.NoError(t, os.MkdirAll(pagePath, 0o700), "expected a directory in the place of page.json")
@@ -321,16 +321,16 @@ func TestRun_lists_every_report_when_a_page_json_cannot_be_read(t *testing.T) {
 	err := run([]string{"--log", logPath}, &stdout, io.Discard)
 
 	require.NoError(t, err, "expected the listing though one page.json cannot be read")
-	want := "r1 A def456 cards jump\n" +
+	want := "r1 2026-01-01T00:00:01Z def456 cards jump\n" +
 		"page commit: unknown\n" +
 		"connection: cannot be read\n" +
 		"files:\n" +
 		"  " + pagePath + "\n" +
 		"actions before it:\n" +
-		"r2 B def456 cards stick\n" +
+		"r2 2026-01-01T00:00:02Z def456 cards stick\n" +
 		"page commit: unknown\n" +
 		"connection: not recorded\n" +
 		"actions before it:\n" +
-		`  1 A report.filed s1 {"id":"r1","text":"cards jump","build":"def456"}` + "\n"
+		`  1 2026-01-01T00:00:01Z report.filed s1 {"id":"r1","text":"cards jump","build":"def456"}` + "\n"
 	require.Equal(t, want, stdout.String(), "expected both reports listed, the first with no readable connection")
 }

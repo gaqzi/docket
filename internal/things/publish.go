@@ -10,7 +10,7 @@ import (
 // place that lists them; what each takes is said here, or by the package of the
 // thing it belongs to.
 func (t *Things) subscribe() []projection.Projection {
-	sessionsFile := &projection.File{Name: "sessions", Format: 5, Empty: emptySessionsFile,
+	sessionsFile := &projection.File{Name: "sessions", Format: 6, Older: olderSessions, Empty: emptySessionsFile,
 		Join: func() any { return joinSessions(t.Session, t.Landing, t.Thread) },
 		Deal: func(read any) { dealSessions(read, t.Session, t.Landing, t.Thread) }}
 	ofLogFile, keptThreads := t.Thread.Projections(sessionsFile)

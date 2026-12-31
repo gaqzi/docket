@@ -266,7 +266,7 @@ func TestLoad_takes_the_beads_started_for_their_stories_from_a_scheduler_file(t 
 	_, written := apply(t, storiesStarted(1, "al-e.1", "dk-30", "s9"), runEnded(2, "al-e.1", "tab gone"))
 	const builtBefore = `{"format":3,"seq":1,"state":{"On":true,"Started":["al-f"],"Runs":null}}`
 	phase, built := forStories(readyBead("al-e.1")), forStories(readyBead("al-f"))
-	require.Contains(t, string(texts(t, written)["scheduler"]), `"format":4,`, "expected a format that an earlier docket does not take")
+	require.Contains(t, string(texts(t, written)["scheduler"]), `"format":5,`, "expected a format that an earlier docket does not take")
 	tests := []struct {
 		name string
 		file []byte

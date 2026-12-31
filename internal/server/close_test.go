@@ -30,6 +30,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -167,7 +168,7 @@ func startHungWithLimit(t *testing.T, script string, projects int, limit time.Du
 	script = strings.NewReplacer("RUNS", runs, "CHILDREN", children, "HOLDERS", holders, "HANG", hang).Replace(script)
 	bd := filepath.Join(root, "bd")
 	testsetup.WriteScript(t, bd, script)
-	l, err := log.Open(filepath.Join(root, "log.jsonl"), func(int, int) {})
+	l, err := log.Open(filepath.Join(root, "log.jsonl"), logline.Turn, func(int, int) {})
 	require.NoError(t, err, "expected the log to open")
 	fl := &failingLog{Log: l}
 	stderr := &syncBuffer{}

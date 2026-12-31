@@ -19,7 +19,7 @@ func TestServer_does_not_log_as_reviewed_a_report_with_an_attachment_named_revie
 
 	e.listedReports()
 
-	require.JSONEq(t, `[{"id":"r2","format":"outcome","bead":"dk-8"}]`, e.dataOf("report.reviewed"), "expected r2 alone to be logged as reviewed")
+	require.JSONEq(t, `[{"id":"r2","bead":"dk-8"}]`, e.dataOf("report.reviewed"), "expected r2 alone to be logged as reviewed")
 }
 
 func TestServer_refuses_a_report_with_nothing_in_it_before_it_looks_at_the_page(t *testing.T) {

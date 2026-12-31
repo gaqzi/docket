@@ -9,7 +9,6 @@ import (
 
 	"docket/internal/log"
 	"docket/internal/log/projection"
-	"docket/internal/logjson"
 	"docket/internal/logline"
 	"docket/internal/report"
 )
@@ -52,7 +51,7 @@ func TestState_Report_returns_the_data_of_the_line_that_filed_it(t *testing.T) {
 
 	require.True(t, ok, "expected r2 to be held")
 	var want, have any
-	require.NoError(t, json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want, logjson.Reading), "expected the line's data to be JSON")
+	require.NoError(t, json.Unmarshal([]byte(reportFiled(2, "r2").Data), &want), "expected the line's data to be JSON")
 	require.NoError(t, json.Unmarshal(got, &have), "expected report data to be JSON")
 	require.Equal(t, want, have, "expected the data of r2's line")
 }
@@ -85,9 +84,6 @@ func TestState_Check_and_Apply_refuse_a_report_that_cannot_be_held(t *testing.T)
 		{"a tarball page", line(2, "p1", "report.filed", `{"id":"r2","page":"tarball"}`), log.Invalid},
 		{"an empty page", line(2, "p1", "report.filed", `{"id":"r2","page":""}`), log.Invalid},
 		{"a null page", line(2, "p1", "report.filed", `{"id":"r2","page":null}`), log.Invalid},
-		{"the page-commit format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","format":"page-commit"}`), log.Invalid},
-		{"the page-commit-change format with no page commit", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","change":"p1:4","format":"page-commit-change"}`), log.Invalid},
-		{"the page-commit-change format with no change", line(2, "p1", "report.filed", `{"id":"r2","page":"folder","pageCommit":"abc123","format":"page-commit-change"}`), log.Invalid},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -22,7 +22,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"docket/internal/logjson"
 	"docket/internal/server"
 )
 
@@ -85,7 +84,7 @@ func TestServer_a_message_is_answered_as_done_and_logged_with_its_data(t *testin
 		want   map[string]any
 	}{
 		{"with no change id", "", map[string]any{"session": "s1", "batch": "b1", "text": text}},
-		{"with a change id", "p1:2", map[string]any{"change": "p1:2", "format": "change", "session": "s1", "batch": "b1", "text": text}},
+		{"with a change id", "p1:2", map[string]any{"change": "p1:2", "session": "s1", "batch": "b1", "text": text}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -220,7 +219,7 @@ func TestServer_a_claim_gives_a_session_with_no_threads_its_message_once(t *test
 			e.requireJSON(`{"batch":"b1","text":"Continue","kind":"message"}`, got, 200)
 			e.requireRefused(again, 404, "unknown session s1")
 			require.Equal(t, []loggedLine{
-				{"s1", "batch.claimed", map[string]any{"batch": "b1", "format": "kind", "kind": "message"}},
+				{"s1", "batch.claimed", map[string]any{"batch": "b1", "kind": "message"}},
 			}, e.newLines(lines), "a line for the claim, naming the kind of the message")
 		})
 	}
@@ -251,7 +250,7 @@ func (e *rexEnv) runsAgain(sessions, session string) {
 // nothing of a removed session that left and nothing of messages.
 func asMainLeftIt(t *testing.T, path string) {
 	t.Helper()
-	marked := `"data":{"format":"removed","removed":true}`
+	marked := `"data":{"removed":true}`
 	writeFile(t, path, strings.ReplaceAll(readText(t, path), marked, `"data":{}`))
 	require.Contains(t, readText(t, path), `"action":"session.left","data":{}`, "setup: expected a session.left line with no data")
 	dir := filepath.Dir(path)
@@ -266,12 +265,12 @@ func asMainLeftIt(t *testing.T, path string) {
 func asFormat2(t *testing.T, path, field string) {
 	t.Helper()
 	var file, state map[string]jsontext.Value
-	require.NoError(t, json.Unmarshal([]byte(readText(t, path)), &file, logjson.Reading), "setup: read %s", path)
-	require.NoError(t, json.Unmarshal(file["state"], &state, logjson.Reading), "setup: read the state of %s", path)
+	require.NoError(t, json.Unmarshal([]byte(readText(t, path)), &file), "setup: read %s", path)
+	require.NoError(t, json.Unmarshal(file["state"], &state), "setup: read the state of %s", path)
 	delete(state, field)
 	if waiting, ok := state["Waiting"]; ok {
 		var batches []map[string]jsontext.Value
-		require.NoError(t, json.Unmarshal(waiting, &batches, logjson.Reading), "setup: read the answers waiting in %s", path)
+		require.NoError(t, json.Unmarshal(waiting, &batches), "setup: read the answers waiting in %s", path)
 		for _, batch := range batches {
 			delete(batch, "Kind")
 			delete(batch, "Change")
@@ -304,12 +303,14 @@ func TestServer_over_a_session_that_an_older_docket_let_leave_removed_new_log_fi
 	e.clock.advance(2 * aDayOn)
 	e.trigger()
 
-	require.Empty(t, stderr.String(), "expected nothing to tell on the first later day")
+	const builtAgain = "docket built its state files again from the log: answers.json is of format 2\n" +
+		"docket built its state files again from the log: sessions.json is of format 2\n"
+	require.Equal(t, builtAgain, stderr.String(), "expected the files of the older format built again")
 	require.Greater(t, e.logged()[0].Seq, before, "expected a new log file")
 	e.restarted()
 	e.clock.advance(2 * aDayOn)
 	e.startNewFile()
-	require.Empty(t, stderr.String(), "expected nothing to tell after a restart")
+	require.Equal(t, builtAgain, stderr.String(), "expected them built again only once")
 	e.requireJSON(`{"batch":"b1","text":"c2: a\n"}`, e.claim("s2"), 200)
 }
 

@@ -32,7 +32,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/cost"
-	"docket/internal/logjson"
 	"docket/internal/server"
 	"docket/internal/testsetup"
 )
@@ -311,7 +310,7 @@ func (e *costEnv) costsKept() map[string]any {
 	var file struct {
 		State map[string]any `json:"state"`
 	}
-	require.NoError(e.t, json.Unmarshal([]byte(readText(e.t, filepath.Join(e.root, "projection", "costs.json"))), &file, logjson.Reading), "expected a JSON state file")
+	require.NoError(e.t, json.Unmarshal([]byte(readText(e.t, filepath.Join(e.root, "projection", "costs.json"))), &file), "expected a JSON state file")
 	return file.State
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"docket/internal/log"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -228,7 +229,7 @@ func TestServer_New_refuses_a_named_row_the_board_refuses_naming_the_file_and_se
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			path := startedLog(t, []row{answerRow}, `"card":"c12",`, tt.apply, tt.repeats)
-			l, err := log.Open(path, func(int, int) {})
+			l, err := log.Open(path, logline.Turn, func(int, int) {})
 			require.NoError(t, err, "expected the log to open")
 
 			_, err = server.New(l, &testClock{}, docketURL, filepath.Join(t.TempDir(), "reports"), pathBd, pathGit, noRex, http.DefaultClient, server.WithBuild(reportBuild))

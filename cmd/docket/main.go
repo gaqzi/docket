@@ -26,6 +26,7 @@ import (
 	"docket/internal/listen"
 	"docket/internal/log"
 	"docket/internal/log/projection"
+	"docket/internal/logline"
 	"docket/internal/server"
 )
 
@@ -166,7 +167,7 @@ func run(ctx context.Context, args []string, interfaces func() ([]listen.Interfa
 	if err != nil {
 		return err
 	}
-	l, err := log.Open(settings.LogPath, func(line, size int) {
+	l, err := log.Open(settings.LogPath, logline.Turn, func(line, size int) {
 		errout.Printf(stderr, "log line %d was cut off: dropped its %d bytes\n", line, size)
 	})
 	if err != nil {

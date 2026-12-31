@@ -506,7 +506,7 @@ func (s *Sessions) hasOpen(id string, underWay, waits func(session string) bool,
 // leftData is the data of the session.left line of the session.
 func (s *Sessions) leftData(id string) logline.SessionLeft {
 	if _, removed := s.RemovedAt(id); removed {
-		return logline.SessionLeft{Format: logline.FormatRemoved, Removed: true}
+		return logline.SessionLeft{Removed: true}
 	}
 	return logline.SessionLeft{}
 }

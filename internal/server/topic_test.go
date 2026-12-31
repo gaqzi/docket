@@ -17,15 +17,14 @@ func TestServer_an_ask_call_s_topic_is_logged_and_shown_on_its_card_and_a_blank_
 	t.Parallel()
 	long := strings.Repeat("x", 200)
 	cases := []struct {
-		name   string
-		topic  string
-		format string
-		want   any
+		name  string
+		topic string
+		want  any
 	}{
-		{"a bead id", "dk-mt7", "kind-topic", "dk-mt7"},
-		{"200 characters", long, "kind-topic", long},
-		{"no topic", "", "kind", nil},
-		{"only spaces", "   ", "kind", nil},
+		{"a bead id", "dk-mt7", "dk-mt7"},
+		{"200 characters", long, long},
+		{"no topic", "", nil},
+		{"only spaces", "   ", nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -36,7 +35,7 @@ func TestServer_an_ask_call_s_topic_is_logged_and_shown_on_its_card_and_a_blank_
 
 			e.requireJSON(`{"ids":["c1"],"url":"`+docketURL+`"}`, posted, 200)
 			data := decodeMap(t, string(e.logged()[0].Data))
-			require.Equal(t, []any{c.format, c.want}, []any{data["format"], data["topic"]}, "expected the format and topic of the asks.posted line")
+			require.Equal(t, c.want, data["topic"], "expected the topic of the asks.posted line")
 			require.Equal(t, c.want, e.boardCard("c1")["topic"], "expected the topic of the card")
 		})
 	}

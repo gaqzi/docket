@@ -297,8 +297,8 @@ func TestScheduler_set_to_a_higher_number_of_slots_starts_work_at_once(t *testin
 
 	require.Equal(t, dispatchedIn(e.alpha, []string{"al-a", "al-b", "al-c", "al-d"}), e.openings(), "expected one tab, for al-d")
 	require.Equal(t, []loggedLine{
-		{"p1", "scheduler.slots", map[string]any{"slots": 3.0, "change": "p1:n1", "format": "change"}},
-		{"p1", "scheduler.slots", map[string]any{"slots": 4.0, "change": "p1:n2", "format": "change"}},
+		{"p1", "scheduler.slots", map[string]any{"slots": 3.0, "change": "p1:n1"}},
+		{"p1", "scheduler.slots", map[string]any{"slots": 4.0, "change": "p1:n2"}},
 	}, e.slotsLines(), "expected one line for each number, tagged with the page's id")
 	require.Equal(t, slotsShown(4, 16), e.schedulerShown()["slots"], "expected the board to show 4 slots of 16 cores")
 }

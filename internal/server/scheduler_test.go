@@ -502,8 +502,8 @@ func TestScheduler_switched_off_again_starts_nothing(t *testing.T) {
 
 	require.Empty(t, e.openings(), "expected no tab")
 	require.Equal(t, []loggedLine{
-		{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}},
-		{"p1", "scheduler.switched", map[string]any{"on": false, "change": "p1:s2", "format": "change"}},
+		{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1"}},
+		{"p1", "scheduler.switched", map[string]any{"on": false, "change": "p1:s2"}},
 	}, e.switchedLines(), "expected one line for each press")
 	require.Equal(t, map[string]any{"on": false, "runs": []any{}, "slots": slotsShown(1, 16)}, e.onBoard("scheduler"), "expected the board to show the scheduler off")
 }
@@ -1132,7 +1132,7 @@ func TestScheduler_switch_sent_twice_with_one_change_id_is_logged_once(t *testin
 	second := e.exec(r)
 
 	require.Equal(t, []reply{{200, "{}"}, {200, "{}"}}, []reply{first, second}, "expected both answered as done")
-	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1", "format": "change"}}}, e.switchedLines(), "expected one line")
+	require.Equal(t, []loggedLine{{"p1", "scheduler.switched", map[string]any{"on": true, "change": "p1:s1"}}}, e.switchedLines(), "expected one line")
 	require.Equal(t, map[string]any{"on": true, "runs": []any{}, "slots": slotsShown(1, 16)}, e.onBoard("scheduler"), "expected the board to show the scheduler on")
 }
 

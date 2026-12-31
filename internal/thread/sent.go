@@ -11,16 +11,16 @@ import (
 )
 
 // FillIn returns the line with the answers sent in it, taken from the threads
-// for a session.sent line from before it held them. It returns any other as it is.
+// for a session.sent line with no answers, one from before lines held them. It returns any other as it is.
 func (c *current) FillIn(l log.Line) (log.Line, error) {
 	if l.Action != logline.ActionSent {
 		return l, nil
 	}
 	d, err := logline.ReadSent(l)
-	if err != nil || d.Format == logline.FormatAnswers || d.Format == logline.FormatAnswersChange {
+	if err != nil || d.Answers != nil {
 		return l, err
 	}
-	d.Answers, d.Mark = c.Answers(d.Session), logline.SentMarkOf(d.Change)
+	d.Answers = c.Answers(d.Session)
 	if l.Data, err = json.Marshal(d, logjson.Writing); err != nil {
 		return l, fmt.Errorf("cannot add the answers to line %d: %w", l.Seq, err)
 	}

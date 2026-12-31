@@ -14,10 +14,10 @@
 package projection
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 
 	"docket/internal/log"
-	"docket/internal/logjson"
 )
 
 // Plan looks at a line and at what its projection knows, changes nothing, and
@@ -33,8 +33,9 @@ type Plan func(log.Line) (change func(), err error)
 type File struct {
 	Name   string
 	Format int
-	// Added is as in Projection.
+	// Added and Older are as in Projection.
 	Added bool
+	Older func(state jsontext.Value) (jsontext.Value, error)
 	// Empty returns a pointer to a new, empty value of what the file holds.
 	Empty func() any
 	// Join returns a pointer to such a value made of what the parts hold now.
@@ -49,7 +50,7 @@ type File struct {
 type Projection struct {
 	// In is the file the projection holds a part of, nil for none. The parts of
 	// one file stand next to each other in the list, at the file's place, and
-	// leave Name, Format, Added, Whole and Holds empty. New panics otherwise.
+	// leave Name, Format, Added, Older, Whole and Holds empty. New panics otherwise.
 	In *File
 	// Name is that of its own state file, "" for a part of a File and for one in
 	// no file, whose lines are all in the current log file.
@@ -70,6 +71,11 @@ type Projection struct {
 	Open func() bool
 	// Added says that a docket from before its own state file left it out.
 	Added bool
+	// Older turns the state of its own state file of an older format, which holds
+	// no name twice and nothing that is not UTF-8, into one of this format; nil
+	// when a state of an older format is already one. An error refuses the file
+	// and is not told.
+	Older func(state jsontext.Value) (jsontext.Value, error)
 	// Whole says what is wrong with what was read from its own state file, to
 	// stand after the name of the file; nil when nothing can be.
 	Whole func() error
@@ -79,7 +85,7 @@ type Projection struct {
 // refuses data that is not a JSON object.
 func Nothing(l log.Line) (func(), error) {
 	var data map[string]any
-	if err := json.Unmarshal(l.Data, &data, logjson.Reading); err != nil {
+	if err := json.Unmarshal(l.Data, &data); err != nil {
 		return nil, log.Refuse(log.Invalid, "data of %s is not valid: %v", l.Action, err)
 	}
 	return func() {}, nil

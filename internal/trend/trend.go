@@ -36,7 +36,7 @@ func New() *Trends {
 // Projection returns what the Trends take of the log, and their state file.
 // Lines of an older docket, without the rule, change nothing.
 func (t *Trends) Projection() projection.Projection {
-	return projection.Projection{Name: "costs", Format: 2, Holds: &t.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "costs", Format: 3, Holds: &t.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionBeadCost: t.file.planCost,
 	}, Added: true}
 }

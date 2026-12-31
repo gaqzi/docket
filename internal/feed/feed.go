@@ -49,7 +49,7 @@ func New() *Feed {
 
 // Projection returns what the Feed takes of the log, and its state file.
 func (f *Feed) Projection() projection.Projection {
-	return projection.Projection{Name: "feed", Format: 2, Holds: &f.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "feed", Format: 3, Holds: &f.file, Takes: map[string]projection.Plan{
 		log.ActionOpened: projection.Nothing, logline.ActionFeedPosted: f.file.planPosted, logline.ActionFeedRead: f.file.planRead,
 	}, Added: true}
 }

@@ -77,7 +77,7 @@ func (s Steps) callOffIfDue(id string) (off bool, err error) {
 func (h Held) callOffIfDue(id string) (off bool, err error) {
 	line := logline.CalledOff{Thread: h.Landings.NewAsk(id)}
 	if branch := h.Landings.NewBranch(id); line.Thread == "" && branch != "" {
-		line = logline.CalledOff{Format: logline.FormatCalledOffBranch, Branch: branch}
+		line = logline.CalledOff{Branch: branch}
 	}
 	if line == (logline.CalledOff{}) {
 		return false, nil

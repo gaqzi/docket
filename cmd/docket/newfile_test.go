@@ -100,7 +100,7 @@ func TestDocket_after_a_new_file_and_a_restart_hands_out_the_answer_and_knows_th
 	old := logText(1,
 		startedLine(`"closed":"log-2026-03-09.jsonl","seq":0,"card":"c11","batch":"b4","apply":[],"repeats":[]`),
 		[3]string{"s1", "asks.posted", `{"project":"/work/shop","source":"story-1","briefing":"b","asks":[{"id":"c12","question":"Which port?","options":["8080","9090"],"recommendation":"r","why":"w","details":[]}]}`},
-		[3]string{"p1", "card.answered", `{"card":"c12","answer":"Port 8080","change":"k1","format":"change"}`},
+		[3]string{"p1", "card.answered", `{"card":"c12","answer":"Port 8080","change":"k1"}`},
 		[3]string{"p1", "session.sent", `{"session":"s1","batch":"b5"}`},
 		// s2 has nothing in use once its card is withdrawn.
 		[3]string{"s2", "asks.posted", `{"project":"` + project + `","source":"story-2","briefing":"b","asks":[{"id":"c13","question":"Which host?","options":["a","b"],"recommendation":"r","why":"w","details":[]}]}`},

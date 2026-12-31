@@ -54,7 +54,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.uber.org/goleak"
 
-	"docket/internal/logjson"
 	"docket/internal/testsetup"
 )
 
@@ -521,7 +520,7 @@ func TestDocket_a_session_withdraws_its_own_card_and_the_board_shows_it_withdraw
 		Action  string              `json:"action"`
 		Data    map[string][]string `json:"data"`
 	}
-	require.NoError(t, json.Unmarshal([]byte(lines[1]), &last, logjson.Reading), "expected a JSON line, got %q", lines[1])
+	require.NoError(t, json.Unmarshal([]byte(lines[1]), &last), "expected a JSON line, got %q", lines[1])
 	require.Equal(t, "2 s1 cards.withdrawn [c1]", fmt.Sprint(last.Seq, " ", last.Session, " ", last.Action, " ", last.Data["cards"]), "expected this logged line")
 }
 

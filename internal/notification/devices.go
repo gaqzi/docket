@@ -25,7 +25,7 @@ func New() *Devices {
 
 // Projection returns what the Devices take of the log, and their state file.
 func (d *Devices) Projection() projection.Projection {
-	return projection.Projection{Name: "notifications", Format: 2, Holds: &d.file, Takes: map[string]projection.Plan{
+	return projection.Projection{Name: "notifications", Format: 3, Holds: &d.file, Takes: map[string]projection.Plan{
 		log.ActionOpened:   projection.Nothing,
 		logline.ActionKeys: d.file.planKeys, logline.ActionNotifyOn: d.file.planOn,
 		logline.ActionNotifyOff: d.file.planOff, logline.ActionForgotten: d.file.planOff,

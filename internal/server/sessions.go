@@ -256,6 +256,9 @@ func (s *server) openTab(ctx context.Context, start logline.Started, name string
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
+	if err := s.direnv.Load(ctx, start.Dir); err != nil {
+		return logline.Started{}, err
+	}
 	command, err := s.direnv.Within(ctx, start.Dir,
 		append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...))
 	if err != nil {

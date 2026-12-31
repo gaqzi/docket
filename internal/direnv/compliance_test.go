@@ -49,6 +49,13 @@ func run(t *testing.T, command []string) string {
 
 func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 	t.Helper()
+	t.Run("a folder with no .envrc loads", func(t *testing.T) {
+		t.Parallel()
+		s, dir := newDirenv(t), folder(t, "")
+
+		require.NoError(t, s.program.Load(t.Context(), dir), "expected Load to succeed")
+	})
+
 	t.Run("a command in a folder with no .envrc stays as it is", func(t *testing.T) {
 		t.Parallel()
 		s, dir := newDirenv(t), folder(t, "")
@@ -85,12 +92,12 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 		{"sources a file that is not there", "source_env /nonexistent\nexport A=1\n", ""},
 		{"ends on a false condition", "test -f nope && export A=1\n", ""},
 	} {
-		t.Run("Within says that an .envrc that "+c.name+" did not load", func(t *testing.T) {
+		t.Run("Load says that an .envrc that "+c.name+" did not load", func(t *testing.T) {
 			t.Parallel()
 			s, dir := newDirenv(t), folder(t, c.envrc)
 			s.allow(t, dir)
 
-			_, err := s.program.Within(t.Context(), dir, printing)
+			err := s.program.Load(t.Context(), dir)
 
 			failed, ok := errors.AsType[*direnv.LoadError](err)
 			require.True(t, ok, "expected a LoadError, got %v", err)
@@ -98,6 +105,20 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 			require.Contains(t, failed.Printed, c.printed, "expected what the shell printed")
 		})
 	}
+
+	t.Run("Load names the folder of an .envrc above that did not load", func(t *testing.T) {
+		t.Parallel()
+		s, root := newDirenv(t), folder(t, "exit 1\n")
+		dir := filepath.Join(root, "sub")
+		require.NoError(t, os.MkdirAll(dir, 0o700), "setup: the folder")
+		s.allow(t, root)
+
+		err := s.program.Load(t.Context(), dir)
+
+		failed, ok := errors.AsType[*direnv.LoadError](err)
+		require.True(t, ok, "expected a LoadError, got %v", err)
+		require.Equal(t, root, failed.Dir, "expected the folder of the .envrc")
+	})
 
 	for _, c := range []struct{ name, envrc, want string }{
 		{"exports a variable", "export A=1\n", "1,"},
@@ -113,6 +134,7 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 			testsetup.WriteFile(t, filepath.Join(dir, "other"), "export B=1\n")
 			s.allow(t, dir)
 
+			require.NoError(t, s.program.Load(t.Context(), dir), "expected Load to succeed")
 			got, err := s.program.Within(t.Context(), dir, []string{"sh", "-c", `printf %s,%s "$A" "$B"`})
 
 			require.NoError(t, err, "expected Within to succeed")
@@ -133,14 +155,17 @@ func testProgram(t *testing.T, newDirenv func(*testing.T) subject) {
 			s.deny(t, dir)
 		},
 	} {
-		t.Run("Within refuses an .envrc "+name, func(t *testing.T) {
+		t.Run("Within and Load refuse an .envrc "+name, func(t *testing.T) {
 			t.Parallel()
 			s, dir := newDirenv(t), folder(t, envrc+"touch ran\n")
 			spoil(t, s, dir)
 
 			_, err := s.program.Within(t.Context(), dir, printing)
 
-			require.ErrorContains(t, err, "run 'direnv allow' in "+dir, "expected what to do")
+			loaded := s.program.Load(t.Context(), dir)
+
+			require.ErrorContains(t, err, "run 'direnv allow' in "+dir, "expected what to do from Within")
+			require.ErrorContains(t, loaded, "run 'direnv allow' in "+dir, "expected what to do from Load")
 			require.NoFileExists(t, filepath.Join(dir, "ran"), "expected nothing of the .envrc run")
 		})
 	}

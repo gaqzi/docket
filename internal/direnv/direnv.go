@@ -33,13 +33,36 @@ func (e *LoadError) Summary() string { return "the .envrc in " + e.Dir + " did n
 
 // Within returns command as it is to be run so that it has the direnv
 // environment of dir, an absolute path: command itself when neither dir nor a
-// folder above it has an .envrc, and then direnv is not run. It loads the
-// .envrc once, to see that it does, and fails with a *LoadError when it does
-// not. It fails, running nothing of it, when direnv would not load it, as not
-// allowed or denied.
+// folder above it has an .envrc, and then direnv is not run. It runs nothing of
+// the .envrc. It fails when direnv would not load it, as not allowed or denied.
 func (x Program) Within(ctx context.Context, dir string, command []string) ([]string, error) {
-	if !hasEnvrc(dir) {
+	rc, err := x.allowedEnvrc(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	if rc == "" {
 		return command, nil
+	}
+	return append([]string{x.Path, "exec", dir}, command...), nil
+}
+
+// Load loads the environment of dir, to see that it does load, and fails with a
+// *LoadError when it does not. It fails as Within does, running nothing, for an
+// .envrc direnv would not load.
+func (x Program) Load(ctx context.Context, dir string) error {
+	rc, err := x.allowedEnvrc(ctx, dir)
+	if err != nil || rc == "" {
+		return err
+	}
+	return x.load(ctx, dir, rc)
+}
+
+// allowedEnvrc returns the folder of the .envrc that dir has, "" when neither
+// dir nor a folder above it has one, and then direnv is not run. It fails for one
+// that is not allowed.
+func (x Program) allowedEnvrc(ctx context.Context, dir string) (string, error) {
+	if !HasEnvrc(dir) {
+		return "", nil
 	}
 	cmd := process.Command(ctx, x.Path, "status", "--json")
 	cmd.Dir = dir
@@ -51,7 +74,7 @@ func (x Program) Within(ctx context.Context, dir string, command []string) ([]st
 		} else if message := strings.TrimSpace(stderr.String()); message != "" {
 			err = errors.New(message)
 		}
-		return nil, fmt.Errorf("direnv cannot check %s: %w", dir, process.StartError(cmd, err))
+		return "", fmt.Errorf("direnv cannot check %s: %w", dir, process.StartError(cmd, err))
 	}
 	var status struct {
 		State struct {
@@ -63,22 +86,19 @@ func (x Program) Within(ctx context.Context, dir string, command []string) ([]st
 		} `json:"state"`
 	}
 	if err := json.Unmarshal(stdout.Bytes(), &status); err != nil {
-		return nil, fmt.Errorf("direnv cannot check %s: cannot read its status %q: %w", dir, stdout.String(), err)
+		return "", fmt.Errorf("direnv cannot check %s: cannot read its status %q: %w", dir, stdout.String(), err)
 	}
 	found := status.State.Found
 	if found == nil {
-		return command, nil
+		return "", nil
 	}
 	if found.Allowed == nil {
-		return nil, fmt.Errorf("direnv cannot check %s: its status does not say whether %s is allowed", dir, found.Path)
+		return "", fmt.Errorf("direnv cannot check %s: its status does not say whether %s is allowed", dir, found.Path)
 	}
 	if *found.Allowed != 0 {
-		return nil, fmt.Errorf("direnv has not allowed the .envrc in %[1]s: run 'direnv allow' in %[1]s", filepath.Dir(found.Path))
+		return "", fmt.Errorf("direnv has not allowed the .envrc in %[1]s: run 'direnv allow' in %[1]s", filepath.Dir(found.Path))
 	}
-	if err := x.load(ctx, dir, filepath.Dir(found.Path)); err != nil {
-		return nil, err
-	}
-	return append([]string{x.Path, "exec", dir}, command...), nil
+	return filepath.Dir(found.Path), nil
 }
 
 // strict is what the bash that loads an .envrc reads first, so that the load
@@ -144,8 +164,8 @@ func writeStrict() (string, error) {
 	return file.Name(), nil
 }
 
-// hasEnvrc reports whether dir or a folder above it has an .envrc.
-func hasEnvrc(dir string) bool {
+// HasEnvrc reports whether dir or a folder above it has an .envrc.
+func HasEnvrc(dir string) bool {
 	for {
 		if _, err := os.Stat(filepath.Join(dir, ".envrc")); err == nil {
 			return true

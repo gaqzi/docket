@@ -43,7 +43,7 @@ func TestProgram_keeps_the_end_of_what_a_failed_load_printed_without_colours(t *
 			t.Parallel()
 			program, dir := allowedStandIn(t, c.envrc)
 
-			_, err := program.Within(t.Context(), dir, printing)
+			err := program.Load(t.Context(), dir)
 
 			failed, ok := errors.AsType[*direnv.LoadError](err)
 			require.True(t, ok, "expected a LoadError, got %v", err)
@@ -69,7 +69,7 @@ func TestProgram_says_that_it_could_not_check_when_its_context_ends_during_the_l
 		}
 	})
 
-	_, err := program.Within(ctx, dir, printing)
+	err := program.Load(ctx, dir)
 
 	require.ErrorIs(t, err, tooSlow, "expected why the context ended")
 	_, didNotLoad := errors.AsType[*direnv.LoadError](err)

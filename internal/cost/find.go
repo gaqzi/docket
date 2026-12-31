@@ -4,7 +4,7 @@ package cost
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -343,7 +343,7 @@ func readMeta(path string) (said meta, missing bool, err error) {
 	if err != nil {
 		return meta{}, false, fmt.Errorf("read a meta file: %w", err)
 	}
-	if err := json.Unmarshal(data, &said); err != nil {
+	if err := json.Unmarshal(data, &said, asWritten); err != nil {
 		return meta{}, false, fmt.Errorf("read the meta file %s: %w", path, err)
 	}
 	return said, false, nil

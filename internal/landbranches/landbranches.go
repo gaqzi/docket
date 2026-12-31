@@ -9,7 +9,8 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"os/exec"
@@ -133,7 +134,7 @@ func outcomeIn(stdout, branch string) (Outcome, bool) {
 			Log     string   `json:"log"`
 		}
 		// A line that is no JSON is no outcome line.
-		if err := json.Unmarshal([]byte(line), &said); err != nil || said.Branch != branch {
+		if err := json.Unmarshal([]byte(line), &said, jsontext.AllowInvalidUTF8(true)); err != nil || said.Branch != branch {
 			continue
 		}
 		got := Outcome{Returned: said.Outcome, Commit: said.Commit, Tests: said.Tests, Onto: said.Onto, Files: said.Files, Log: said.Log}

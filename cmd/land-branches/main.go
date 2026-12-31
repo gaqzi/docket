@@ -32,7 +32,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"flag"
 	"fmt"
@@ -133,9 +134,18 @@ func attempt(ctx context.Context, args, env []string, userCacheDir func() (strin
 	return exitStatus(got), nil
 }
 
-// writeOutcome writes to stdout the line that says what came of a branch.
+// printed keeps what is read of the outcome line in the bytes it always had: <,
+// >, & and U+2028 escaped, and U+FFFD for a byte of a name that is not UTF-8.
+var printed = json.JoinOptions(jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true), jsontext.AllowInvalidUTF8(true))
+
+// writeOutcome writes to stdout the line that says what came of a branch, in one
+// write.
 func writeOutcome(stdout io.Writer, got outcome) error {
-	if err := json.NewEncoder(stdout).Encode(got); err != nil {
+	data, err := json.Marshal(got, printed)
+	if err == nil {
+		_, err = stdout.Write(append(data, '\n'))
+	}
+	if err != nil {
 		return fmt.Errorf("write that %s %s: %w", got.Branch, got.Outcome, err)
 	}
 	return nil

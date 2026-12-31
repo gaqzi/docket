@@ -3,7 +3,7 @@
 package cost
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"time"
 )
@@ -24,7 +24,7 @@ type record struct {
 // returns an error for a list it cannot decode or a bead with no id.
 func ReadBeads(list []byte) ([]Bead, error) {
 	var records []record
-	if err := json.Unmarshal(list, &records); err != nil {
+	if err := json.Unmarshal(list, &records, asWritten); err != nil {
 		return nil, fmt.Errorf("read bd's list of beads: %w", err)
 	}
 	beads := make([]Bead, len(records))

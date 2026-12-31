@@ -4,7 +4,8 @@
 package cost
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -26,7 +27,7 @@ type sessionRow struct {
 	// Cwd is the folder the session was in.
 	Cwd     string `json:"cwd"`
 	Message struct {
-		Content json.RawMessage `json:"content"`
+		Content jsontext.Value `json:"content"`
 	} `json:"message"`
 }
 
@@ -41,14 +42,14 @@ func (s sessionRow) ofPerson() bool {
 // blocks of it.
 func (s sessionRow) text() string {
 	var text string
-	if json.Unmarshal(s.Message.Content, &text) == nil {
+	if json.Unmarshal(s.Message.Content, &text, asWritten) == nil {
 		return text
 	}
 	var blocks []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	}
-	if json.Unmarshal(s.Message.Content, &blocks) != nil {
+	if json.Unmarshal(s.Message.Content, &blocks, asWritten) != nil {
 		return "" // content of another shape says nothing
 	}
 	var texts []string
@@ -121,7 +122,7 @@ func beadOfSession(path, root string, beads map[string]Bead) (bead string, err e
 	err = eachRowOf(path, func(line []byte) {
 		var row sessionRow
 		// A row that cannot be decoded says nothing; its line reports it.
-		if json.Unmarshal(line, &row) != nil {
+		if json.Unmarshal(line, &row, asWritten) != nil {
 			return
 		}
 		in.add(row.Cwd, root, beads)

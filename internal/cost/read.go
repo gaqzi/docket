@@ -5,7 +5,8 @@ package cost
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -38,18 +39,59 @@ type usage struct {
 
 // row is what is decoded of a transcript's row.
 type row struct {
-	Type      string    `json:"type"`
-	Timestamp time.Time `json:"timestamp"`
-	Message   struct {
-		ID    string `json:"id"`
-		Model string `json:"model"`
-		Usage struct {
-			InputTokens              int64 `json:"input_tokens"`
-			CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
-			CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
-			OutputTokens             int64 `json:"output_tokens"`
-		} `json:"usage"`
-	} `json:"message"`
+	Type      string     `json:"type"`
+	Timestamp time.Time  `json:"timestamp"`
+	Message   rowMessage `json:"message"`
+}
+
+type rowMessage struct {
+	ID    string   `json:"id"`
+	Model string   `json:"model"`
+	Usage rowUsage `json:"usage"`
+}
+
+type rowUsage struct {
+	InputTokens              int64 `json:"input_tokens"`
+	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
+	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
+	OutputTokens             int64 `json:"output_tokens"`
+}
+
+// asWritten takes what another program wrote with a byte that is not UTF-8, or
+// half a character, and reads U+FFFD in its place.
+var asWritten = jsontext.AllowInvalidUTF8(true)
+
+// rowOptions reads a row in which a value of another shape than expected is
+// passed over and leaves its field empty, so that the rest of it counts. A time
+// that is a text but no time still fails the row.
+var rowOptions = json.JoinOptions(asWritten, json.WithUnmarshalers(json.JoinUnmarshalers(
+	onlyFrom[row]('{'), onlyFrom[rowMessage]('{'), onlyFrom[rowUsage]('{'),
+	onlyFrom[string]('"'), onlyFrom[time.Time]('"'),
+	json.UnmarshalFromFunc(wholeNumber),
+)))
+
+// onlyFrom has a T read as usual from a value of the kind, and passes over any
+// other.
+func onlyFrom[T any](kind jsontext.Kind) *json.Unmarshalers {
+	return json.UnmarshalFromFunc(func(dec *jsontext.Decoder, _ *T) error {
+		if dec.PeekKind() == kind {
+			return errors.ErrUnsupported
+		}
+		return dec.SkipValue()
+	})
+}
+
+// wholeNumber reads a whole number, and passes over any other value.
+func wholeNumber(dec *jsontext.Decoder, into *int64) error {
+	value, err := dec.ReadValue()
+	if err != nil {
+		return err
+	}
+	var number int64
+	if json.Unmarshal(value, &number) == nil {
+		*into = number
+	}
+	return nil
 }
 
 // readRun reads a transcript, if it was changed after changedAfter. found is
@@ -112,12 +154,11 @@ func eachRow(transcript io.Reader, row func(line []byte)) error {
 }
 
 // addRow adds one row, counting it as skipped when it cannot be decoded and is
-// written whole. A
-// value of another shape than expected only leaves its field empty.
+// written whole. A value of another shape than expected only leaves its field
+// empty.
 func (r *run) addRow(line []byte) {
 	var read row
-	err := json.Unmarshal(line, &read)
-	if _, otherShape := errors.AsType[*json.UnmarshalTypeError](err); err != nil && !otherShape {
+	if err := json.Unmarshal(line, &read, rowOptions); err != nil {
 		// A last row without its newline is still being written.
 		if bytes.HasSuffix(line, []byte("\n")) {
 			r.skipped++

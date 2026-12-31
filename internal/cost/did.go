@@ -3,7 +3,7 @@
 package cost
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"regexp"
 )
@@ -47,7 +47,7 @@ type toolCall struct {
 // nothing.
 func (d *Did) addRow(line []byte) {
 	var row sessionRow
-	if json.Unmarshal(line, &row) != nil {
+	if json.Unmarshal(line, &row, asWritten) != nil {
 		return
 	}
 	if row.ofPerson() {
@@ -58,7 +58,7 @@ func (d *Did) addRow(line []byte) {
 	}
 	var calls []toolCall
 	// Content that is not a list of blocks calls nothing.
-	if row.Type != "assistant" || json.Unmarshal(row.Message.Content, &calls) != nil {
+	if row.Type != "assistant" || json.Unmarshal(row.Message.Content, &calls, asWritten) != nil {
 		return
 	}
 	for _, call := range calls {

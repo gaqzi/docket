@@ -553,7 +553,7 @@ secondPost =
     { method = "POST"
     , url = "/api/sessions/start"
     , headers = [ ( "Docket-Change", "page-3:s1" ), ( "Docket-Page", "page-2" ) ]
-    , body = Just (Ok (Dict.fromList [ ( "project", "shop" ), ( "mode", "bypassPermissions" ), ( "prompt", secondPrompt ) ]))
+    , body = Just (Ok (Dict.fromList [ ( "project", "shop" ), ( "mode", "bypassPermissions" ), ( "model", "sonnet" ), ( "prompt", secondPrompt ) ]))
     }
 
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -47,7 +48,9 @@ func (s *server) getProjects(w http.ResponseWriter, _ *http.Request) {
 type startRequest struct {
 	Project string `json:"project"`
 	Mode    string `json:"mode"`
-	Prompt  string `json:"prompt"`
+	// Model is the Claude model to start on, "" when none is asked for.
+	Model  string `json:"model"`
+	Prompt string `json:"prompt"`
 	// WithoutDirenv starts claude with no direnv at all, as to fix an .envrc that
 	// does not load.
 	WithoutDirenv bool `json:"withoutDirenv"`
@@ -142,7 +145,8 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 		request.Refuse(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if v := req.firstViolation(projects, project.Shown(s.workspace, s.home)); v != "" {
+	model, badModel := session.StartModel(req.Model)
+	if v := cmp.Or(req.firstViolation(projects, project.Shown(s.workspace, s.home)), badModel); v != "" {
 		request.Refuse(w, http.StatusBadRequest, v)
 		return
 	}
@@ -181,7 +185,7 @@ func (s *server) postStart(w http.ResponseWriter, r *http.Request) {
 	}
 	// Deferred before mu is taken, so that it runs once the line is logged.
 	defer s.markOpening(tabLabel)()
-	started, err := s.openSessionTabWithin(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Prompt: req.Prompt, WithoutDirenv: req.WithoutDirenv}, earlier, within)
+	started, err := s.openSessionTabWithin(ctx, logline.Started{TabLabel: tabLabel, Project: req.Project, Dir: dir, Mode: req.Mode, Model: model, Prompt: req.Prompt, WithoutDirenv: req.WithoutDirenv}, earlier, within)
 	if err != nil {
 		s.refuseStart(w, err)
 		return
@@ -303,7 +307,7 @@ type environment func(ctx context.Context, dir string, command []string) ([]stri
 func asItIs(_ context.Context, _ string, command []string) ([]string, error) { return command, nil }
 
 // openSessionTab has rex open the tab of a new claude session, as the tab
-// label, directory, mode and prompt of start say, and returns start with its
+// label, directory, mode, model and prompt of start say, and returns start with its
 // tab. A tab rex already has under the tab label earlier is returned in place
 // of a new one.
 func (s *server) openSessionTab(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
@@ -346,8 +350,11 @@ func (s *server) openTabWithin(ctx context.Context, start logline.Started, name 
 		// One argument, so that a leading hyphen is no flag.
 		naming = []string{"--name=" + name}
 	}
-	command, err := within(ctx, start.Dir,
-		append([]string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}, naming...))
+	claude := []string{"claude", "--permission-mode", start.Mode, "--settings", refusePromptsSettings, "--session-id", session.NewID(start.TabLabel)}
+	if start.Model != "" {
+		claude = append(claude, "--model", start.Model)
+	}
+	command, err := within(ctx, start.Dir, append(claude, naming...))
 	if err != nil {
 		return logline.Started{}, err
 	}

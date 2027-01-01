@@ -662,8 +662,9 @@ is one number for the whole log. The action and `v` together say how to read a
 line; nothing in its data does. A line without `v` is of version 1, and its data
 can have a `format` field, which later versions do not use.
 
-A change to any of this raises `v`. An optional part of a line is a field that
-is there or not.
+A change to any of this raises `v`, except a new field that may be left out,
+when a line without it still means what it meant before. An optional part of a
+line is a field that is there or not.
 
 The server goes on reading older lines as docket wrote them, without rewriting it. It turns the
 line into the newest version as it is read, one version at a time, before
@@ -693,6 +694,7 @@ one thing to look at, and the code that knows old forms stands in one place.
 #### How it was decided
 
 Decided by the owner on 2026-12-31, docket cards c2072 (remove the old-data handling the real data never needs) and c2096 (replace dk-fvoj with a corrected decision). The new words are version 4 (dk-q0cp, dk-13jp): version 3 is the start's withoutDirenv field (dk-e2uw, docket thread c2137).
+The exception for a new field that may be left out was added by the owner on 2027-01-01 (c2155, c2159, from dk-bvxj). Version 3 was taken by such a field before it, and stays.
 
 ## To decide
 

@@ -72,6 +72,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
   const project = form.getByRole("radio", { name: "docket", exact: true });
   const auto = form.getByRole("radio", { name: "auto", exact: true });
   const bypass = form.getByRole("radio", { name: "bypassPermissions", exact: true });
+  const model = form.getByRole("combobox", { name: "Model", exact: true });
   const firstPrompt = form.getByRole("textbox", { name: "First prompt" });
   const submit = form.getByRole("button", { name: "Start", exact: true });
   const label = sessionNames(projectInWork(page, "docket"));
@@ -93,9 +94,10 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
   const chosen = form.getByRole("radio", { name: mode, exact: true });
 
   const expectFrozen = async () => {
-    for (const control of [project, auto, bypass, firstPrompt, submit]) {
+    for (const control of [project, auto, bypass, model, firstPrompt, submit]) {
       await expect(control).toBeDisabled();
     }
+    await expect(model).toHaveValue("opus");
     await expect(project).toBeChecked();
     await expect(chosen).toBeChecked();
     await expect(firstPrompt).toHaveValue(prompt);
@@ -115,6 +117,8 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     writeFileSync(join(rexDir, "fail-window"), "Error: no server is running\n");
     await project.check();
     await firstPrompt.fill(prompt);
+    await expect(model).toHaveValue("sonnet");
+    await model.selectOption("Opus");
 
     await submit.click();
 
@@ -124,6 +128,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
       await expect(control).toBeEnabled();
     }
     await expect(form).not.toContainText("Not sent yet");
+    await expect(model).toHaveValue("opus");
     rmSync(join(rexDir, "fail-window"));
     rmSync(join(rexDir, "calls"));
   });
@@ -183,7 +188,7 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
     // The mark is drawn before the start is stored.
     await expect
       .poll(() => keptChanges(page), { message: "the start should be stored before the reload" })
-      .toEqual([{ id: expect.any(String), start: { project: "docket", mode, prompt } }]);
+      .toEqual([{ id: expect.any(String), start: { project: "docket", mode, model: "opus", prompt } }]);
 
     await page.reload();
 
@@ -240,6 +245,8 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
         '{"permissions":{"denyInsteadOfPrompting":true}}',
         "--session-id",
         sessionID,
+        "--model",
+        "opus",
         "-n",
         tabLabel,
       ],
@@ -283,7 +290,10 @@ test("you start a session, and see it once it reports in", { tag: "@long" }, asy
       id: "other-tab:s2",
       start: { project: "docket", mode: "bypassPermissions", prompt: "second long text here" },
     };
-    const secondHeld = [{ ...second, refused: expect.any(String) }];
+    // The page stored neither with a model, and holds a refused one on Sonnet.
+    const secondHeld = [
+      { ...second, start: { ...second.start, model: "sonnet" }, refused: expect.any(String) },
+    ];
     const expectFirstHolding = async (text: string) => {
       await expect(firstPrompt).toHaveValue(text);
       await expect(project).toBeChecked();
@@ -433,7 +443,7 @@ test("you start a session from a first prompt docket keeps ready", async ({ page
   await form.getByRole("button", { name: "Start", exact: true }).click();
 
   const start = (await sent).postDataJSON();
-  expect(start, "the start that is sent").toEqual({ project: "docket", mode: "auto", prompt: ready });
+  expect(start, "the start that is sent").toEqual({ project: "docket", mode: "auto", model: "sonnet", prompt: ready });
   await expect(form).toHaveCount(0);
 });
 

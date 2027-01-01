@@ -60,6 +60,12 @@ discussing =
                     |> formOf
                     |> .mode
                     |> Expect.equal "bypassPermissions"
+        , test "the model stays as it was" <|
+            \_ ->
+                apply [ Page.StartFormMsg (StartForm.StartModelPicked "opus"), press ] (showing worse)
+                    |> formOf
+                    |> .startModel
+                    |> Expect.equal "opus"
         , test "pressed again with nothing changed, the prompt holds the new numbers" <|
             \_ ->
                 apply [ press, closed ] (showing worse)

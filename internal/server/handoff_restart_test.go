@@ -250,7 +250,7 @@ func TestServer_a_card_posted_before_a_resumed_restart_finds_the_new_tab_open_li
 
 	require.Equal(t, []loggedLine{
 		{"claude-1", "session.started", map[string]any{"token": tabLabel, "window": "window:w2",
-			"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": restartPrompt}},
+			"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "model": "sonnet", "prompt": restartPrompt}},
 		{"claude-1", "land.called-off", map[string]any{"card": "c1"}},
 	}, logged, "the new tab logged, then the landing called off")
 	require.Equal(t, []string{"window ls"}, without(commands, "ls --json"), "no tab opened or closed")
@@ -394,7 +394,7 @@ func TestServer_a_restart_leaves_the_old_tab_open_and_closable_when_it_is_split_
 
 			replaced := e.linkedSession("claude-1")
 			replaced["replacedBy"], replaced["closable"] = tabLabel, true
-			require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(tabLabel, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), blockListArgs("window:w1")},
+			require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(tabLabel, filepath.Join(e.workspace, "docket"), "auto", "sonnet", restartPrompt), blockListArgs("window:w1")},
 				e.rexCallsAfter(calls), "the new tab, then the blocks of the old one, and no close")
 			require.Equal(t, []string{"session.started", "session.close-left", "session.replaced"}, e.actions()[len(e.actions())-3:], "left, then replaced")
 			require.NotContains(t, e.actions(), "session.closed", "no close logged")

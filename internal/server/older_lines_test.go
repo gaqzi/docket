@@ -111,13 +111,15 @@ func TestServer_starts_on_a_log_of_older_and_new_start_lines(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "log.jsonl")
 	writeFile(t, path, postedLine+
 		`{"v":2,"seq":2,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-1","window":"window:w1","project":"shop","dir":"/w/shop","mode":"auto","prompt":"Build it"}}`+"\n"+
-		`{"v":3,"seq":3,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-2","window":"window:w2","project":"tools","dir":"/w/tools","mode":"auto","prompt":"Fix it","withoutDirenv":true}}`+"\n")
+		`{"v":3,"seq":3,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-2","window":"window:w2","project":"tools","dir":"/w/tools","mode":"auto","prompt":"Fix it","withoutDirenv":true}}`+"\n"+
+		`{"v":3,"seq":4,"at":"2026-12-17T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-3","window":"window:w3","project":"game","dir":"/w/game","mode":"auto","model":"opus","prompt":"Play it"}}`+"\n")
 	e := start(t, path)
 
 	e.requireOK(e.do("POST", "/api/sessions/claude-1/started", "", `{"tab":"dk-1"}`))
 	e.requireOK(e.do("POST", "/api/sessions/claude-2/started", "", `{"tab":"dk-2"}`))
+	e.requireOK(e.do("POST", "/api/sessions/claude-3/started", "", `{"tab":"dk-3"}`))
 
-	require.ElementsMatch(t, []string{"/work/shop", "/w/shop", "/w/tools"}, e.projectsOnBoard(),
+	require.ElementsMatch(t, []string{"/work/shop", "/w/shop", "/w/tools", "/w/game"}, e.projectsOnBoard(),
 		"expected each session on the board in the folder of its line")
 }
 
@@ -182,7 +184,7 @@ func TestServer_builds_the_state_files_an_older_docket_wrote_again_from_the_log_
 	require.Contains(t, stderr, "docket built its state files again from the log: sessions.json is of format 5\n", "expected the older format told")
 	require.Empty(t, again, "expected them built again only once")
 	require.Equal(t, kept(want), kept(shown), "expected the board main showed")
-	require.Contains(t, projectionOf(t, folder)["sessions"], `{"format":7,`, "expected today's format")
+	require.Contains(t, projectionOf(t, folder)["sessions"], `{"format":8,`, "expected today's format")
 	require.Equal(t, copies, copiesIn(t, folder), "expected the copies as they were")
 }
 

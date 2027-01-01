@@ -42,12 +42,12 @@ func TestServer_a_complete_hand_off_starts_a_new_session_from_it_and_closes_the_
 	e.poll(time.Hour)
 
 	require.NotEqual(t, old.TabLabel, tabLabel, "expected a tab label of its own")
-	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(tabLabel, dir, "bypassPermissions", restartPrompt), blockListArgs("window:w1"), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
+	require.Equal(t, [][]string{{"ls", "--json"}, windowArgs(tabLabel, dir, "bypassPermissions", "sonnet", restartPrompt), blockListArgs("window:w1"), closeArgs("window:w1")}, gotCalls, "the rex calls of the restart")
 	require.Equal(t, []loggedLine{
 		{"claude-1", "handoff.complete", map[string]any{"handoff": handedOff}},
 		{"claude-1", "restart.opening", map[string]any{"tab": tabLabel}},
 		{"claude-1", "session.started", map[string]any{"token": tabLabel, "window": "window:w2",
-			"project": "docket", "dir": dir, "mode": "bypassPermissions", "prompt": restartPrompt}},
+			"project": "docket", "dir": dir, "mode": "bypassPermissions", "model": "sonnet", "prompt": restartPrompt}},
 		{"claude-1", "session.closed", map[string]any{"window": "window:w1"}},
 		{"claude-1", "session.replaced", map[string]any{"tab": tabLabel}},
 	}, gotLines, "the lines of the restart")
@@ -91,7 +91,7 @@ func TestServer_a_restarted_session_starts_with_the_command_of_the_first_prompt_
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", tt.want), e.lastWindowNew(), "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "sonnet", tt.want), e.lastWindowNew(), "the new tab's prompt")
 		})
 	}
 }
@@ -149,7 +149,7 @@ func TestServer_a_session_that_replaced_another_hands_the_command_on_when_restar
 
 	e.pollAfterLandOf("claude-2", 0)
 
-	require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo land it"), e.lastWindowNew(), "the new tab's prompt")
+	require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "sonnet", "/workflow:majordomo land it"), e.lastWindowNew(), "the new tab's prompt")
 }
 
 func TestServer_a_restart_creates_the_docket_session_when_rex_lists_none(t *testing.T) {
@@ -184,7 +184,7 @@ func TestServer_the_hand_off_is_the_file_without_its_sentinel_and_trailing_blank
 
 			e.poll(0)
 
-			require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "/workflow:majordomo "+tt.want), e.lastWindowNew(), "the new tab's prompt")
+			require.Equal(t, windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "sonnet", "/workflow:majordomo "+tt.want), e.lastWindowNew(), "the new tab's prompt")
 			require.Equal(t, loggedLine{"claude-1", "handoff.complete", map[string]any{"handoff": tt.want}}, e.lines()[lines], "the hand-off logged")
 		})
 	}
@@ -608,6 +608,39 @@ func TestServer_a_changes_reply_carries_a_session_whose_landing_label_changed_af
 
 			e.requireJSON(changes(session), before, 200)
 			e.requireJSON(changes(), at, 200)
+		})
+	}
+}
+
+func TestServer_the_session_that_takes_over_runs_on_the_model_of_the_old_ones_start(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, field, model string
+	}{
+		{"a start on a model", `"model":"opus",`, "opus"},
+		{"a start with no model", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			var logDir string
+			e := startRex(t, func(s *rexSetup) {
+				logDir = filepath.Dir(s.home)
+				s.logDir = logDir
+			})
+			e.srv.Close()
+			dir := filepath.Join(e.workspace, "docket")
+			writeFile(t, e.path, `{"v":3,"seq":1,"at":"2026-12-24T10:00:00Z","session":"p1","action":"session.started","data":{"token":"dk-b59ae005","window":"window:w1","project":"docket","dir":"`+dir+`","mode":"auto",`+tt.field+`"prompt":"`+firstPrompt+`"}}`+"\n")
+			// The stand-in has the tab of that line, as its window:w1.
+			e.standIn("windows", "dk-b59ae005\n")
+			e.serve()
+			e.requireOK(e.reportIn("claude-1", "dk-b59ae005"))
+			e.landed("claude-1")
+			e.writeHandOff(logDir, "claude-1", handOffFile)
+
+			e.poll(4 * time.Minute)
+
+			require.Equal(t, windowArgs(e.openedTabLabel(), dir, "auto", tt.model, restartPrompt), e.lastWindowNew(), "the tab of the session that takes over")
 		})
 	}
 }

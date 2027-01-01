@@ -9,7 +9,7 @@ import Browser.Dom as Dom
 import Connection.Effect exposing (Effect(..))
 import Connection.Requests as Requests
 import Html exposing (Html, button, div, fieldset, input, label, legend, option, select, span, text, textarea)
-import Html.Attributes exposing (attribute, checked, class, disabled, id, name, placeholder, tabindex, type_, value)
+import Html.Attributes exposing (attribute, checked, class, disabled, id, name, placeholder, selected, tabindex, type_, value)
 import Html.Events exposing (onCheck, onClick, onInput)
 import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
@@ -20,6 +20,7 @@ import Kit.ReportStep as ReportStep
 import Sessions.Presets as Presets
 import State.Changes.Change as Change
 import State.Changes.Start as Start
+import State.Changes.StartModel as StartModel
 import Task
 
 
@@ -51,6 +52,7 @@ type Msg
     | StartProjectPicked String
     | StartModePicked String
     | StartPromptTyped String
+    | StartModelPicked String
     | StartPresetPicked String
     | StartAdvancedToggled
     | StartWithoutDirenvPicked Bool
@@ -108,6 +110,9 @@ update context msg state =
         StartModePicked mode ->
             ( with (Start.pickMode mode state.form), [] )
 
+        StartModelPicked model ->
+            ( with (Start.pickModel model state.form), [] )
+
         StartPresetPicked name ->
             ( with (Presets.named name |> Maybe.map (\preset -> Start.fill preset state.form) |> Maybe.withDefault state.form), [] )
 
@@ -148,6 +153,9 @@ reportStep msg =
 
         StartModePicked _ ->
             ReportStep.Listed "StartModePicked"
+
+        StartModelPicked _ ->
+            ReportStep.Listed "StartModelPicked"
 
         StartPresetPicked _ ->
             ReportStep.Listed "StartPresetPicked"
@@ -214,7 +222,7 @@ request under an id, by which its reply is told.
 -}
 startAsk : (String -> Requests.Request -> Effect msg) -> String -> Start.Pending -> Effect msg
 startAsk attempt page start =
-    attempt start.id (Requests.startRequest page start.id { project = start.project, mode = start.mode, prompt = Start.firstPrompt start, withoutDirenv = start.withoutDirenv })
+    attempt start.id (Requests.startRequest page start.id { project = start.project, mode = start.mode, startModel = start.startModel, prompt = Start.firstPrompt start, withoutDirenv = start.withoutDirenv })
 
 
 askProjects : String -> Effect Msg
@@ -307,6 +315,7 @@ viewStart toMsg state =
             { projects = start.projects
             , project = start.project
             , mode = start.mode
+            , startModel = start.startModel
             , prompt = start.prompt
             , advanced = state.advanced
             , withoutDirenv = start.withoutDirenv
@@ -322,6 +331,7 @@ viewStart toMsg state =
             , held = List.map (\refusal -> { project = refusal.start.project, why = refusal.why }) start.held
             , onProject = StartProjectPicked >> toMsg
             , onMode = StartModePicked >> toMsg
+            , onModel = StartModelPicked >> toMsg
             , onPrompt = StartPromptTyped >> toMsg
             , onPreset = StartPresetPicked >> toMsg
             , onAdvanced = toMsg StartAdvancedToggled
@@ -334,7 +344,8 @@ viewStart toMsg state =
         text ""
 
 
-{-| The form that starts a session: a project, a mode and a first prompt. While
+{-| The form that starts a session: a project, a mode, a model and a first
+prompt. While
 its start waits for docket nothing on it can be changed or sent.
 
 A form on beads names their project instead of offering a choice, and with no
@@ -348,6 +359,7 @@ startBox :
     { projects : Result String (List String)
     , project : String
     , mode : String
+    , startModel : String
     , prompt : String
     , advanced : Bool
     , withoutDirenv : Bool
@@ -358,6 +370,7 @@ startBox :
     , held : List { project : String, why : String }
     , onProject : String -> msg
     , onMode : String -> msg
+    , onModel : String -> msg
     , onPrompt : String -> msg
     , onPreset : String -> msg
     , onAdvanced : msg
@@ -421,6 +434,15 @@ startBox config =
                     (\index -> choice (firstField (index == 0 && config.beads /= Nothing)) "start-mode" config.mode config.onMode)
                     [ "auto", "bypassPermissions" ]
             )
+         , label [ class "model" ]
+            [ text "Model"
+            , select [ id "start-model", disabled config.waiting, onInput config.onModel ]
+                (List.map
+                    -- A select's own value is set before its options are there.
+                    (\model -> option [ value model.value, selected (model.value == config.startModel) ] [ text model.name ])
+                    StartModel.offered
+                )
+            ]
          , if config.beads == Nothing then
             label [ class "preset" ]
                 [ text "Preset"

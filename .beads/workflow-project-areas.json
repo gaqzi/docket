@@ -80,6 +80,7 @@
       "owns": {
         "session": "one Claude Code session, whether it runs or has ended",
         "start": "opening a new session, with its first prompt",
+        "model": "the Claude model a session is started with: Fable, Opus or Sonnet",
         "tab": "the Rex tab a session docket started runs in; closing it ends the session",
         "remove": "to take a session's threads and waiting messages off the docket until it asks again; while it runs, its tab and its line stay",
         "message": "what you write to a session outside a thread",

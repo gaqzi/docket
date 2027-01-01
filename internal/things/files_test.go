@@ -211,11 +211,12 @@ func asValues(t *testing.T, files map[string][]byte) map[string]string {
 // format 3, the folders ending in scheduler-4 are them in format 4, those ending
 // in sessions-5 have sessions.json in format 5 too, and those ending in
 // sessions-6 have every file in the formats of lines of version 2, those ending
-// in feed-4 have feed.json in format 4 too, and those ending in sessions-7 have
-// sessions.json in format 7 too.
+// in feed-4 have feed.json in format 4 too, those ending in sessions-7 have
+// sessions.json in format 7 too, and those ending in sessions-8 have it in
+// format 8.
 func TestState_writes_the_state_files_as_it_did_before_its_code_moved(t *testing.T) {
 	t.Parallel()
-	folders := []string{"testdata/two-days/one-sessions-7", "testdata/two-days/two-sessions-7"}
+	folders := []string{"testdata/two-days/one-sessions-8", "testdata/two-days/two-sessions-8"}
 	for i, tt := range twoDaysBeforeTrends() {
 		t.Run(tt.name, func(t *testing.T) {
 			want := keptDay{FirstDifference: "none", AtTheEnd: asText(readSample(t, folders[i]))}
@@ -481,7 +482,7 @@ func TestLoad_tells_which_state_files_it_cannot_use_and_quotes_nothing_of_them(t
 		{"the feed's cut off", "feed", string(good["feed"][:min(20, len(good["feed"]))]), []string{"feed.json is not whole JSON"}, ""},
 		{"the feed of a later docket", "feed", `{"format":5,"seq":90,"state":{}}`, nil, "feed.json has the unknown format 5"},
 		{"the merge queue of a later docket", "merge", `{"format":6,"seq":90,"state":{}}`, nil, "merge.json has the unknown format 6"},
-		{"the sessions of a later docket", "sessions", `{"format":8,"seq":90,"state":{}}`, nil, "sessions.json has the unknown format 8"},
+		{"the sessions of a later docket", "sessions", `{"format":9,"seq":90,"state":{}}`, nil, "sessions.json has the unknown format 9"},
 		{"one ahead of the log", "reports", `{"format":2,"seq":999,"state":{}}`, nil, "reports.json covers line 999 and the log stops at line " + at},
 	}
 	for _, tt := range tests {
@@ -1056,7 +1057,7 @@ func TestLoad_reads_the_state_files_with_an_entry_of_dockets(t *testing.T) {
 
 // state-19 was written by the docket that first logged a start without direnv,
 // with sessions.json in format 7: the lines of state-18, then such a start. It
-// is never changed either.
+// is never changed either. sessions.json is since written in format 8.
 func TestLoad_reads_the_state_files_with_a_start_without_direnv(t *testing.T) {
 	t.Parallel()
 	sample := readSample(t, "testdata/state-19")
@@ -1068,11 +1069,39 @@ func TestLoad_reads_the_state_files_with_a_start_without_direnv(t *testing.T) {
 
 	require.NoError(t, err, "expected the sample to be read")
 	require.Empty(t, damaged, "expected no state file to be damaged")
+	require.Equal(t, asValues(t, texts(t, want)), asValues(t, sample), "expected today's state files in the shape of the sample")
+	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
+	require.NoError(t, want.Apply(opened), "expected a new file")
+	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
+	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// state-20 was written by the docket that first logged the model of a start, with
+// sessions.json in format 8: the lines of state-19, then such a start. It is
+// never changed either.
+func TestLoad_reads_the_state_files_with_a_start_on_a_model(t *testing.T) {
+	t.Parallel()
+	sample := readSample(t, "testdata/state-20")
+	lines := linesWithAHandInWhileLanding()
+	lines = append(lines, notedOfTheTab(len(lines)+1, "s2", "f30"))
+	lines = append(lines, startedWithoutDirenv(len(lines)+1, "p1", "dk-91"))
+	want := apply(t, append(lines, startedOnAModel(len(lines)+1, "p1", "dk-92"))...)
+
+	got, damaged, err := loadBoard(sample, 0, want.Seq())
+
+	require.NoError(t, err, "expected the sample to be read")
+	require.Empty(t, damaged, "expected no state file to be damaged")
 	require.Equal(t, asText(texts(t, want)), asText(sample), "expected today's state files byte for byte")
 	opened := line(want.Seq()+1, "", log.ActionOpened, `{}`)
 	require.NoError(t, want.Apply(opened), "expected a new file")
 	require.NoError(t, got.Apply(opened), "expected a new file on the sample")
 	require.NoError(t, want.CheckSame(got), "expected the board of the lines the sample was written from")
+}
+
+// startedOnAModel is the line at seq of the start of a tab on a model.
+func startedOnAModel(seq int, page, tabLabel string) log.Line {
+	return line(seq, page, logline.ActionStarted,
+		`{"token":"`+tabLabel+`","window":"window:w92","project":"shop","dir":"/work/shop","mode":"auto","model":"opus","prompt":"Plan the cart"}`)
 }
 
 // startedWithoutDirenv is the line at seq of the start of a tab without direnv.
@@ -1189,7 +1218,7 @@ func linesOf(t *testing.T, path string) []string {
 // sample and a list of its own.
 func TestState_StateFiles_hold_the_fields_of_their_formats(t *testing.T) {
 	t.Parallel()
-	want := linesOf(t, "testdata/state-19/fields.txt")
+	want := linesOf(t, "testdata/state-20/fields.txt")
 
 	got := stateFields(things.New())
 

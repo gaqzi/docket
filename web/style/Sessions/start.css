@@ -34,6 +34,7 @@
   overflow-wrap: anywhere;
 }
 
+.start-box .model,
 .start-box .preset,
 .start-box .advanced {
   margin-bottom: 8px;

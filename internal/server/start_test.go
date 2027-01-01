@@ -292,17 +292,28 @@ func (e *rexEnv) awaitCommand(command string) {
 	require.NoError(e.t, failed, "expected the rex calls to be read")
 }
 
-func windowArgs(tabLabel, dir, mode, prompt string) []string {
-	return []string{"window", "new", "-s", "docket", tabLabel, "-c", dir, "--focus=false", "--json",
+// windowArgs is what rex is asked for a tab running claude on model, on Claude
+// Code's own default for "".
+func windowArgs(tabLabel, dir, mode, model, prompt string) []string {
+	args := []string{"window", "new", "-s", "docket", tabLabel, "-c", dir, "--focus=false", "--json",
 		"--env", "DOCKET_START_ON=1", "--env", "DOCKET_FIRST_PROMPT=" + prompt, "--env", "DOCKET_TAB=" + tabLabel,
 		"--env", "DOCKET_URL=" + docketURL, "--", "claude", "--permission-mode", mode,
-		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "--session-id", anyID, "-n", tabLabel}
+		"--settings", `{"permissions":{"denyInsteadOfPrompting":true}}`, "--session-id", anyID}
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	return append(args, "-n", tabLabel)
 }
 
 var windowListArgs = []string{"window", "ls", "-s", "docket", "--json"}
 
 func startRequest(change, project, mode, prompt string) request {
 	return changed(change, pageRequest("/api/sessions/start", mustJSONString(map[string]string{"project": project, "mode": mode, "prompt": prompt})))
+}
+
+// startRequestOn is okStart's request asking for model.
+func startRequestOn(model string) request {
+	return changed("p1:1", pageRequest("/api/sessions/start", mustJSONString(map[string]string{"project": "docket", "mode": "auto", "model": model, "prompt": firstPrompt})))
 }
 
 func okStart() request { return startRequest("p1:1", "docket", "auto", firstPrompt) }
@@ -379,12 +390,12 @@ func TestServer_a_started_session_opens_a_docket_tab_and_shows_on_the_board_once
 	after := e.load()
 
 	e.requireJSON(`{"token":"`+start.TabLabel+`","window":"window:w1"}`, posted, 200)
-	require.Equal(t, [][]string{{"ls", "--json"}, windowListArgs, windowArgs(start.TabLabel, dir, "auto", firstPrompt)}, calls, "the rex calls of the start")
+	require.Equal(t, [][]string{{"ls", "--json"}, windowListArgs, windowArgs(start.TabLabel, dir, "auto", "sonnet", firstPrompt)}, calls, "the rex calls of the start")
 	e.requireJSON(e.loadedBoard(1), before, 200)
 	e.requireJSON(`{}`, linked, 200)
 	require.Equal(t, []loggedLine{
 		{"p1", "session.started", map[string]any{"change": "p1:1", "token": start.TabLabel, "window": "window:w1",
-			"project": "docket", "dir": dir, "mode": "auto", "prompt": firstPrompt}},
+			"project": "docket", "dir": dir, "mode": "auto", "model": "sonnet", "prompt": firstPrompt}},
 		{"claude-1", "session.linked", map[string]any{"tab": start.TabLabel}},
 	}, e.lines(), "one line for the start and one for the link")
 	e.requireJSON(e.loadedBoard(2, e.linkedSession("claude-1")), after, 200)
@@ -401,9 +412,34 @@ func TestServer_each_start_opens_a_tab_of_its_own_tab_label_in_the_mode_asked(t 
 	require.NotEqual(t, first.TabLabel, second.TabLabel, "expected two starts to get two tab labels")
 	require.Equal(t, "window:w2", second.Window, "the second start's own window")
 	require.Equal(t, [][]string{
-		{"ls", "--json"}, windowListArgs, windowArgs(first.TabLabel, dir, "auto", firstPrompt),
-		{"ls", "--json"}, windowListArgs, windowArgs(second.TabLabel, dir, "bypassPermissions", firstPrompt),
+		{"ls", "--json"}, windowListArgs, windowArgs(first.TabLabel, dir, "auto", "sonnet", firstPrompt),
+		{"ls", "--json"}, windowListArgs, windowArgs(second.TabLabel, dir, "bypassPermissions", "sonnet", firstPrompt),
 	}, e.rexCalls(), "the rex calls of both starts")
+}
+
+func TestServer_a_start_runs_claude_on_the_model_asked_for_and_logs_it(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+	dir := filepath.Join(e.workspace, "docket")
+
+	start := e.started(startRequestOn("opus"))
+
+	require.Equal(t, windowArgs(start.TabLabel, dir, "auto", "opus", firstPrompt), e.lastWindowNew(), "the tab rex was asked to open")
+	require.Equal(t, []loggedLine{
+		{"p1", "session.started", map[string]any{"change": "p1:1", "token": start.TabLabel, "window": "window:w1",
+			"project": "docket", "dir": dir, "mode": "auto", "model": "opus", "prompt": firstPrompt}},
+	}, e.lines(), "the line of the start")
+}
+
+func TestServer_refuses_a_start_on_a_model_it_does_not_offer(t *testing.T) {
+	t.Parallel()
+	e := startRex(t)
+
+	got := e.exec(startRequestOn("haiku"))
+
+	e.requireJSON(`{"error":"model must be fable, opus or sonnet"}`, got, 400)
+	require.Equal(t, [][]string(nil), e.rexCalls(), "no rex call")
+	require.Equal(t, []logged(nil), e.logged(), "nothing logged")
 }
 
 func TestServer_rex_is_asked_to_create_the_docket_session_only_when_it_lists_none(t *testing.T) {
@@ -513,7 +549,7 @@ func TestServer_a_resent_start_logs_the_tab_an_earlier_try_opened_and_opens_no_o
 			tabLabel := e.openedTabLabel()
 			e.requireJSON(`{"token":"`+tabLabel+`","window":"window:w1"}`, got, 200)
 			require.Equal(t, []loggedLine{{"p1", "session.started", map[string]any{"change": "p1:1", "token": tabLabel, "window": "window:w1",
-				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": firstPrompt}}}, e.lines(), "the tab logged as this start's")
+				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "model": "sonnet", "prompt": firstPrompt}}}, e.lines(), "the tab logged as this start's")
 		})
 	}
 }

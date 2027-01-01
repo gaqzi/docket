@@ -212,7 +212,7 @@ removeRequest page changeId session cards =
 
 {-| Starts a claude session, under the change id that docket applies once.
 -}
-startRequest : String -> String -> { project : String, mode : String, prompt : String, withoutDirenv : Bool } -> Request
+startRequest : String -> String -> { project : String, mode : String, startModel : String, prompt : String, withoutDirenv : Bool } -> Request
 startRequest page changeId start =
     postRequest page
         changeId
@@ -221,6 +221,7 @@ startRequest page changeId start =
             (Encode.object
                 ([ ( "project", Encode.string start.project )
                  , ( "mode", Encode.string start.mode )
+                 , ( "model", Encode.string start.startModel )
                  , ( "prompt", Encode.string start.prompt )
                  ]
                     ++ (if start.withoutDirenv then

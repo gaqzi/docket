@@ -26,6 +26,7 @@ import Sessions.Removing as Removing
 import Sessions.Rename as Rename
 import Sessions.StartForm as StartForm
 import Set exposing (Set)
+import State.Changes.StartModel as StartModel
 import State.Snapshot as Snapshot
 import State.Snapshot.Backlog as Backlog
 import State.Snapshot.Bead exposing (Bead)
@@ -343,6 +344,7 @@ type alias StartBox msg =
     { projects : Result String (List String)
     , project : String
     , mode : String
+    , startModel : String
     , prompt : String
     , advanced : Bool
     , withoutDirenv : Bool
@@ -353,6 +355,7 @@ type alias StartBox msg =
     , held : List { project : String, why : String }
     , onProject : String -> msg
     , onMode : String -> msg
+    , onModel : String -> msg
     , onPrompt : String -> msg
     , onPreset : String -> msg
     , onAdvanced : msg
@@ -370,6 +373,7 @@ sampleStartBox noop =
     { projects = Ok [ "docket", "shop" ]
     , project = "docket"
     , mode = "auto"
+    , startModel = StartModel.chosenAtFirst
     , prompt = "Fix the fonts"
     , advanced = False
     , withoutDirenv = False
@@ -380,6 +384,7 @@ sampleStartBox noop =
     , held = []
     , onProject = \_ -> noop
     , onMode = \_ -> noop
+    , onModel = \_ -> noop
     , onPrompt = \_ -> noop
     , onPreset = \_ -> noop
     , onAdvanced = noop

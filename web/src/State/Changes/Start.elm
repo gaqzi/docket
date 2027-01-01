@@ -1,4 +1,4 @@
-module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, openWith, pickMode, pickProject, reply, restored, submit, tick, tickWithoutDirenv, toSend, typePrompt, unlisted, writes)
+module State.Changes.Start exposing (Pending, Refusal, Selection, State, Wait, canSend, close, confirmed, counting, decoder, empty, encode, fill, firstPrompt, follow, forReport, fromStorage, listed, loadWrites, open, openOn, openWith, pickMode, pickModel, pickProject, reply, restored, submit, tick, tickWithoutDirenv, toSend, typePrompt, unlisted, writes)
 
 {-| The start of a claude session: what the form holds and the starts on their
 way to docket, one after another. They wait apart from the owner's changes in
@@ -12,6 +12,7 @@ import Json.Decode as Decode exposing (Decoder)
 import Json.Encode as Encode
 import Set exposing (Set)
 import State.Changes.Change as Change
+import State.Changes.StartModel as StartModel
 import State.Changes.UnsentChanges as UnsentChanges
 
 
@@ -27,7 +28,8 @@ refused plain start leaves storage once the form takes it back.
 given is the prompt openWith last filled in, and kept that it has since shown
 the form as it was, for a start not sent yet.
 
-withoutDirenv is the form's tick "Start without direnv".
+withoutDirenv is the form's tick "Start without direnv". startModel is the
+model picked on the form, which the dropdown Model shows.
 
 beads is Nothing for a plain start, else the ids of the beads the start is on,
 held apart from the prompt. blank says that such a start was submitted without a
@@ -51,6 +53,7 @@ type alias State =
     , onForm : Maybe Refusal
     , given : String
     , kept : Bool
+    , startModel : String
     }
 
 
@@ -81,6 +84,7 @@ type alias Pending =
     { id : String
     , project : String
     , mode : String
+    , startModel : String
     , prompt : String
     , withoutDirenv : Bool
     , beads : Maybe (List String)
@@ -115,6 +119,7 @@ empty =
     , onForm = Nothing
     , given = ""
     , kept = False
+    , startModel = StartModel.chosenAtFirst
     }
 
 
@@ -182,6 +187,7 @@ waitingFor start state =
     { state
         | project = start.project
         , mode = start.mode
+        , startModel = start.startModel
         , prompt = start.prompt
         , withoutDirenv = start.withoutDirenv
         , beads = start.beads
@@ -299,7 +305,7 @@ asPlain state =
         plain
 
 
-{-| Shows the form on these beads, keeping its text and mode and dropping
+{-| Shows the form on these beads, keeping its text, mode and model and dropping
 docket's refusal, whose start leaves storage. A waiting start is shown as it is.
 -}
 openOn : Selection -> State -> State
@@ -320,7 +326,7 @@ openOn selection state =
 
 
 {-| Shows the form on a plain start in the project with this first prompt,
-keeping the mode. A start not sent yet is never overwritten: while one waits,
+keeping the mode and the model. A start not sent yet is never overwritten: while one waits,
 is refused or is held the form is opened as open does, and one holding a prompt
 of the owner's is shown as it is.
 -}
@@ -384,6 +390,7 @@ takeBack state =
                     , kept = False
                     , project = start.project
                     , mode = start.mode
+                    , startModel = start.startModel
                     , prompt = start.prompt
                     , withoutDirenv = start.withoutDirenv
                     , beads = start.beads
@@ -467,6 +474,11 @@ pickProject project state =
 pickMode : String -> State -> State
 pickMode mode state =
     unlessWaiting { state | mode = mode } state
+
+
+pickModel : String -> State -> State
+pickModel model state =
+    unlessWaiting { state | startModel = model } state
 
 
 typePrompt : String -> State -> State
@@ -723,7 +735,7 @@ restored live saved =
 
 pending : Wait -> State -> Pending
 pending wait state =
-    { id = wait.id, project = state.project, mode = state.mode, prompt = state.prompt, withoutDirenv = state.withoutDirenv, beads = state.beads }
+    { id = wait.id, project = state.project, mode = state.mode, startModel = state.startModel, prompt = state.prompt, withoutDirenv = state.withoutDirenv, beads = state.beads }
 
 
 {-| Whether a bead id may go into a first prompt: an ASCII letter or digit, then
@@ -768,6 +780,7 @@ pendingFields start =
       , Encode.object
             ([ ( "project", Encode.string start.project )
              , ( "mode", Encode.string start.mode )
+             , ( "model", Encode.string start.startModel )
              , ( "prompt", Encode.string start.prompt )
              ]
                 ++ withoutDirenvFields start.withoutDirenv
@@ -826,13 +839,22 @@ encodeRefusal refusal =
 
 pendingDecoder : Decoder Pending
 pendingDecoder =
-    Decode.map6 Pending
+    Decode.map7 Pending
         (Decode.field "id" Decode.string)
         (Decode.at [ "start", "project" ] Decode.string)
         (Decode.at [ "start", "mode" ] Decode.string)
+        (modelDecoder (Decode.at [ "start", "model" ]))
         (Decode.at [ "start", "prompt" ] Decode.string)
         (withoutDirenvDecoder (Decode.at [ "start", "withoutDirenv" ]))
         (Decode.maybe (Decode.at [ "start", "beads" ] beadsDecoder))
+
+
+{-| Reads the model of a start among the fields found by the decoder that at
+makes; a start saved before it had one is on the model chosen at first.
+-}
+modelDecoder : (Decoder String -> Decoder String) -> Decoder String
+modelDecoder at =
+    Decode.oneOf [ at Decode.string, Decode.succeed StartModel.chosenAtFirst ]
 
 
 {-| The stored or reported ids of a start, without those that may not be sent.
@@ -863,6 +885,7 @@ encode state =
                 ([ ( "shown", Encode.bool state.shown )
                  , ( "project", Encode.string state.project )
                  , ( "mode", Encode.string state.mode )
+                 , ( "model", Encode.string state.startModel )
                  , ( "prompt", Encode.string state.prompt )
                  , case state.projects of
                     Ok projects ->
@@ -952,6 +975,8 @@ decoder =
             (Decode.oneOf [ Decode.field "given" Decode.string, Decode.succeed "" ])
         |> Decode.map2 (|>)
             (Decode.oneOf [ Decode.field "kept" Decode.bool, Decode.succeed False ])
+        |> Decode.map2 (|>)
+            (modelDecoder (Decode.field "model"))
 
 
 waitDecoder : Decoder Wait

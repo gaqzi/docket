@@ -7,7 +7,7 @@
   reports.json 4cf7c146d7da88b304d4ef13c2ca32e37bd6c3ec76d039614fd0bb2c103ac0d2
   resends.json d64693cfcb9961cfa07d973291928612dbaf7ede5d3d02320aa4c88274d73398
   scheduler.json 8034a96c283ef24db7870f4e74e24a7397d2865b0d2ca668146dc325e62f555b
-  sessions.json 6994dccbc67ac88d0289191a5d78b2f6eb99357599502edb4230bda76bbe4cb4
+  sessions.json 8c5114a69ea3b511274f9a503a9081e767995c35f8cb3f43ddc5e2db1aee610c
   transcripts.json 7bcee150fd9ae4b7593c8c18b3af97bb7ef97f20635b0ea925835aa10f783934
   units.json 8467c7a8b21ca4c8ac484e11e410d10e2be199c3fee727487834ecd5a535e5fb
 {"v":3,"seq":2,"at":"2026-12-25T10:00:00Z","session":"docket","action":"notifications.keys","data":{"private":"a <b> & c d�"}}
@@ -35,9 +35,9 @@
   refused: data of notifications.forgotten needs an endpoint
 {"v":3,"seq":12,"at":"2026-12-25T10:10:00Z","session":"s1","action":"asks.posted","data":{"change":"k4","project":"/work/<shop>","source":"a <b> & c d�","topic":"a <b> & c d�","kind":"story","briefing":"a <b> & c d�","blocks":"a <b> & c d�","asks":[{"id":"c1","question":"a <b> & c d�","options":["a <b> & c d�","9090"],"recommendation":"a <b> & c d�","why":"a <b> & c d�","details":[{"title":"a <b> & c d�","body":"a <b> & c d�","option":"9090"}],"follows":"c9","quoted":{"question":"a <b> & c d�","answer":"a <b> & c d�"}},{"id":"c2","question":"a <b> & c d�","options":["a <b> & c d�","9090"],"recommendation":"a <b> & c d�","why":"a <b> & c d�","details":[{"title":"a <b> & c d�","body":"a <b> & c d�","option":"9090"}],"follows":"c9","quoted":{"question":"a <b> & c d�","answer":"a <b> & c d�"}}]}}
   resends.json 5372b77390780813f3d85a8f259e0070d50ad3542ce9891959c0ba9d9d8f032b
-  sessions.json da2a0ac882f1e2d90138acb10d073bd85710f07eeef412930ac79edb21f56997
+  sessions.json cd6050ef06572fd729bb92ffd61e412c6186709f6409e7e6340df4cce82e9c78
 {"v":3,"seq":13,"at":"2026-12-25T10:11:00Z","session":"s1","action":"asks.posted","data":{"project":"","source":"","briefing":"","asks":[]}}
-  sessions.json 323bbf71a3085631bc1dc6f03870e1d72e549c077b7ab9c00036675ca3f63a16
+  sessions.json d01cb14c953ce681636b04eac23c44f264a1b55e482251923fd3482db823c806
 {"v":3,"seq":14,"at":"2026-12-25T10:12:00Z","session":"p1","action":"card.answered","data":{"change":"k5","card":"c1","answer":"a <b> & c d�"}}
   resends.json e416b85bff94aa0a76a6e3eeeadaf4347b420e4feb63651a84b835d63572f1b5
 {"v":3,"seq":15,"at":"2026-12-25T10:13:00Z","session":"p1","action":"card.answered","data":{"card":"","answer":""}}
@@ -53,43 +53,43 @@
 {"v":3,"seq":20,"at":"2026-12-25T10:18:00Z","session":"p1","action":"session.sent","data":{"change":"k8","session":"s1","batch":"b1","answers":[{"card":"c1","answer":"a <b> & c d�","reply":"a <b> & c d�"}]}}
   answers.json 4888b5640c61514a0157fe59c13e4f0a07f767d25ec83c2568c8b5596375aa5f
   resends.json 440af08e9d000f2deedb9fb2afffb96143865074288d4c7e154ba029485abbdd
-  sessions.json 418f150af3b42ee170e2a1cea876aa6edb65ad6dfb326a5a30387e65f850b39e
+  sessions.json efc781c7a8931b566e4dfcb5316d9a1bf592f3d3de21145e94fd95bc5a56f139
 {"v":3,"seq":21,"at":"2026-12-25T10:19:00Z","session":"p1","action":"session.sent","data":{"session":"","batch":""}}
   refused: unknown session 
 {"v":3,"seq":22,"at":"2026-12-25T10:20:00Z","session":"s1","action":"batch.claimed","data":{"batch":"b1","kind":"message"}}
   answers.json 96278c0bfceb5572e02c42a4b70d47cbc77894a5b36c324b86dfad28c447294e
-  sessions.json 7485a646bcfa8e49e03a546abbc22503563caa10d1a92ca02a1a278378d664c9
+  sessions.json 91c7e6397f78f6a3ec11023cd72e2f0895650b1dd07ae528f4f25ff8a620b32d
 {"v":3,"seq":23,"at":"2026-12-25T10:21:00Z","session":"s1","action":"batch.claimed","data":{"batch":""}}
   refused: unknown batch 
 {"v":3,"seq":24,"at":"2026-12-25T10:22:00Z","session":"s1","action":"cards.withdrawn","data":{"change":"k9","cards":["c2"]}}
   resends.json 25935a610fabe29aa2f890cddff2ae65375107c63a26cf0586795e494ffab5a2
-  sessions.json a57ace17c3fc35893f4e592da4208b7fb7954b4cfbca42687a07fa5f94b3a59e
+  sessions.json 29ad219d33aecf400a032a87fdfbfe68a15416531e8a11a3ef9c09fb6adf2861
 {"v":3,"seq":25,"at":"2026-12-25T10:23:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":[]}}
   refused: withdraw needs at least one thread
 {"v":3,"seq":26,"at":"2026-12-25T10:24:00Z","session":"s1","action":"session.state","data":{"status":"idle","waitingFor":"a <b> & c d�","lastMessage":"a <b> & c d�","lastPrompt":"a <b> & c d�","project":"/work/<shop>","samePrompt":true,"sameMessage":true}}
-  sessions.json cea649b4222ed2989eed9dd57740e78a1d3c60e79206d8a1f13ec231eda44507
+  sessions.json a1b6e4b3a9dd02aa9a1159db1eedb9ae1ba3ae6ff4a059b140e26714cbcf3d47
 {"v":3,"seq":27,"at":"2026-12-25T10:25:00Z","session":"s1","action":"session.state","data":{"status":""}}
   refused: status "" is not busy, idle or waiting
-{"v":3,"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"change":"k11","token":"dk-1","window":"window:w1","project":"a <b> & c d�","dir":"/work/<shop>","mode":"auto","prompt":"a <b> & c d�","withoutDirenv":true}}
+{"v":3,"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"change":"k11","token":"dk-1","window":"window:w1","project":"a <b> & c d�","dir":"/work/<shop>","mode":"auto","model":"a <b> & c d�","prompt":"a <b> & c d�","withoutDirenv":true}}
   resends.json 0479f77089562f78c12884353d0939d48211d2b799b687b6886f2bcfa7329377
-  sessions.json 9b8327f64b65d8d9d41803cc75965db50e80b16b3dd67028aa01ec6b40290d2c
+  sessions.json d4061dcba272cc94a36546215a67a575bcb71262f14b2ded89c2a80d8cdfcc7b
 {"v":3,"seq":29,"at":"2026-12-25T10:27:00Z","session":"p1","action":"session.started","data":{"token":"","window":"","project":"","dir":"","mode":"","prompt":""}}
   refused: data of session.started needs a token and a dir
 {"v":3,"seq":30,"at":"2026-12-25T10:28:00Z","session":"s2","action":"session.linked","data":{"tab":"dk-1"}}
-  sessions.json 7c959502cb91b8123b2122c7e110fef0907568144e1ad271f5f93fe30c9615f9
+  sessions.json 4373c366bbaec72693c9e2d5fdf4c9f8081bc36fad176ad64bb6e3cc19deec4e
 {"v":3,"seq":31,"at":"2026-12-25T10:29:00Z","session":"s2","action":"session.linked","data":{"tab":""}}
   refused: no session was started as tab 
 {"v":3,"seq":32,"at":"2026-12-25T10:30:00Z","session":"s2","action":"session.named","data":{"name":"a <b> & c d�"}}
-  sessions.json ca8038c7e378c6d20096839d57f84b034c7a0019abc581bd7c12f7e3913eb5ef
+  sessions.json 34734eb9b2582600ff0d50eeef47b1ae16329fe6c8d4a4f15d0611df9531d8dd
 {"v":3,"seq":33,"at":"2026-12-25T10:31:00Z","session":"s2","action":"session.named","data":{"name":""}}
   refused: name of session s2 is empty
 {"v":3,"seq":34,"at":"2026-12-25T10:32:00Z","session":"p1","action":"session.renamed","data":{"change":"k12","session":"s2","name":"a <b> & c d�"}}
   resends.json 2c28b32b6c999a038c3ad5cc330db47248ef2023f0bdcd0295dac7c80695011c
-  sessions.json 7cd06ffc1ec917e5dce810a9f320cbcc2be0d1b90014c8174684bab3d81ec6bd
+  sessions.json 3ea546c629d9be94a9fabecc165192940b311f477052ff0dee63024974e782fb
 {"v":3,"seq":35,"at":"2026-12-25T10:33:00Z","session":"p1","action":"session.renamed","data":{"session":"","name":""}}
   refused: data of session.renamed needs a session, a name and a change
 {"v":3,"seq":36,"at":"2026-12-25T10:34:00Z","session":"s2","action":"session.rename-settled","data":{"change":"k12"}}
-  sessions.json 081a23a7d5cbf11a237421bb27a9eee37465e56436f195bc1bc95ddb8e1253e2
+  sessions.json b6ba9f6d1f31414eda835e810fd82e173a395d70923464c3093c715016a7e3b1
 {"v":3,"seq":37,"at":"2026-12-25T10:35:00Z","session":"s2","action":"session.rename-settled","data":{"change":""}}
   refused: session s2 has no rename  to run
 {"v":3,"seq":38,"at":"2026-12-25T10:36:00Z","session":"p1","action":"session.messaged","data":{"change":"k13","session":"s2","batch":"b2","text":"a <b> & c d�"}}
@@ -98,67 +98,67 @@
 {"v":3,"seq":39,"at":"2026-12-25T10:37:00Z","session":"p1","action":"session.messaged","data":{"session":"","batch":"","text":""}}
   answers.json 934cf040f193804b875a1b23faad48db407bcc003db0859162e4806750369651
 {"v":3,"seq":40,"at":"2026-12-25T10:38:00Z","session":"s2","action":"land.requested","data":{}}
-  sessions.json 36d4dd5625d397c9179b9b739b3bde1d49f7fdea6f88d3decc2d84d9cad4cded
+  sessions.json 4deb9741d4f36935150ce0aad1389d0e99fc39563fd314da1e8ef3439491f98d
 {"v":3,"seq":41,"at":"2026-12-25T10:40:00Z","session":"s2","action":"land.typed","data":{}}
-  sessions.json b908c700a479b67cc923210b8d552ffb5251728f12cf21cee4260515a279d5b6
+  sessions.json 2bfe18f79fc2cadcca1a25fd56f05457aa6998d944ba271231f4ba9917feac8c
 {"v":3,"seq":42,"at":"2026-12-25T10:42:00Z","session":"s2","action":"handoff.pasted","data":{"block":"a <b> & c d�"}}
-  sessions.json f108d03100552e7bc99a5fb4f9b78627c56515a9f1d41fa556ad2c2d05dc73d8
+  sessions.json 3a57acdc1d50be34998b69e5674493cd051be6795c8346994dc31413b5b3ebd1
 {"v":3,"seq":43,"at":"2026-12-25T10:43:00Z","session":"s2","action":"handoff.pasted","data":{"block":""}}
-  sessions.json e1e9a612f373e539941c3d5ce81e790a11799ac08182fd547c6ae26e3262f903
+  sessions.json 1c5ac4daee197e04568e34d8a166534e6d8d7e950d61949baff9e40d91312f05
 {"v":3,"seq":44,"at":"2026-12-25T10:44:00Z","session":"s2","action":"handoff.asked-again","data":{}}
-  sessions.json 8eb9622f77bbbca1d907e6a4c3bd2d4ac9becd7dba3e83c442374e3bab0f8c8d
+  sessions.json 9e14f197536fc0dc3c0224fa950f82f0d9f1315ccec187e5cb1d0d5491dc608c
 {"v":3,"seq":45,"at":"2026-12-25T10:46:00Z","session":"s2","action":"handoff.ask-failed","data":{"error":"a <b> & c d�"}}
-  sessions.json 79273ced45ca2b3aea6485dc89db77efe54708328da07a57128242ce18a33c62
+  sessions.json d4ad08e9986519897244210420b3eafc699c6dfc1fba074bf590f8bb41fbd68d
 {"v":3,"seq":46,"at":"2026-12-25T10:47:00Z","session":"s2","action":"handoff.ask-failed","data":{"error":""}}
-  sessions.json 379403c0316bc4d082c0c91a51bfec1c9b23f660f0d2d02925a15d2d0c5eb503
+  sessions.json 875afe1e8faefd8a8e4bbc5673b159aea30c1a555b52de6df09bd5f7676f2321
 {"v":3,"seq":47,"at":"2026-12-25T10:48:00Z","session":"s2","action":"handoff.complete","data":{"handoff":"a <b> & c d�"}}
-  sessions.json 923de41b277697bef559ce30d81325965946fb991bc08a88fd3136218dbedad7
+  sessions.json f16650cdc2c0b405a1096329e5c9c1f41ba7e527ec8317857790b2473e3cdebd
 {"v":3,"seq":48,"at":"2026-12-25T10:49:00Z","session":"s2","action":"handoff.complete","data":{"handoff":""}}
-  sessions.json fea4051b121dc564b46a894c4effb44c0d07f858576915f9ad628536a3612509
+  sessions.json 19e9ad3a209350ff77ed863fc18631bbe8519802bf0bb00e7118ad11dc5b05a6
 {"v":3,"seq":49,"at":"2026-12-25T10:50:00Z","session":"s2","action":"restart.opening","data":{"tab":"dk-2"}}
-  sessions.json 7016ca48d07691791cf573853e934527ad49d3adc1a4defe6c0b3a92a5ff690f
+  sessions.json 1a4ec838375cb93635713357a71ec6bccf90d9423296f8e3803ef0d5c4b7b683
 {"v":3,"seq":50,"at":"2026-12-25T10:51:00Z","session":"s2","action":"restart.opening","data":{"tab":""}}
-  sessions.json c5e80ee95e1a9b57063dce24a613d7f793054400cd45729c7e9b800fd1d6d1eb
+  sessions.json 1f00104c20cd40828a7126cd149d414c1632277e7b6c7fae7fdf7b94200db918
 {"v":3,"seq":51,"at":"2026-12-25T10:52:00Z","session":"s2","action":"restart.failed","data":{"error":"a <b> & c d�"}}
-  sessions.json 4604d7bd3878b3bcc4d665b2c40b1021ca9dcf6326d3d07832f9f5efc3682c3f
+  sessions.json 421051a98045467e2dc76076c2e13e73127590aa7d63f4286b267c7345a3ed4b
 {"v":3,"seq":52,"at":"2026-12-25T10:53:00Z","session":"s2","action":"restart.failed","data":{"error":""}}
-  sessions.json b34c6bff101a78a20bc7ec328c7b0ddbbdc918ff0239b5064239596f9d618862
+  sessions.json 67f2a0e1fa425342e41cd18807663fe8706dede574add5772762c2467cc4dc3f
 {"v":3,"seq":53,"at":"2026-12-25T10:54:00Z","session":"p1","action":"session.closed","data":{"change":"k14","session":"s2","window":"window:w1"}}
   resends.json a3c80df96fb61c7de37c4ec6bd7136aaf6a69391eab701ee224ede3be7e1140e
-  sessions.json bb2122c3078acd8d9c03bd88ad178bd14cfffcfef755f2555c54fb8af7d242ee
+  sessions.json 2561015b5d8a51f391600c1d5852b41e935d4663cb221b5f1ea6584e368651c3
 {"v":3,"seq":54,"at":"2026-12-25T10:55:00Z","session":"p1","action":"session.closed","data":{"window":""}}
-  sessions.json d16e04170519abcf2ac12df69b57a32f09373bf71727de7bb6efecc552e0133a
+  sessions.json 13fe1b07c048b7001225a495b38531b5311ad820034f0948bec1da27ee73c4a3
 {"v":3,"seq":55,"at":"2026-12-25T10:56:00Z","session":"s2","action":"session.replaced","data":{"tab":"dk-2","closeError":"a <b> & c d�"}}
-  sessions.json fc4cc1e2670101960dbe612f5770822865fcdd1bacdec0491ca3cc07b04f591e
+  sessions.json 399c5c61642748c2452bec5106b90cafde3d884ad893bc970601af652ec7e3e7
 {"v":3,"seq":56,"at":"2026-12-25T10:57:00Z","session":"s2","action":"session.replaced","data":{"tab":""}}
-  sessions.json d574124c1db540694f1a7308595033f4ec2592fc6206bb3a2c64281d17954e92
+  sessions.json ba2600becc067e3b33063166cfc78b4a5c9f3c38fd9d31e1be1f9b8a61696fa5
 {"v":3,"seq":57,"at":"2026-12-25T10:58:00Z","session":"s2","action":"session.close-failed","data":{"error":"a <b> & c d�"}}
-  sessions.json 7e2fe0848b3d5a7f7c3b2c1b3231d54555d7c19da2beaf6e1a8717bfb69e9ee8
+  sessions.json f53c526d7616770772f0906bcf4af6e293aaeaf8569e656bf76271151787d3d1
 {"v":3,"seq":58,"at":"2026-12-25T10:59:00Z","session":"s2","action":"session.close-failed","data":{"error":""}}
-  sessions.json ab92786bcd260192b87f7065514c5bd8729839b443deae6841062aa9cff1e534
+  sessions.json f1be6ec2adf449dad3280a76bfd9cfe8925fda6bb095530628f526b3fd511215
 {"v":3,"seq":59,"at":"2026-12-25T11:00:00Z","session":"s2","action":"land.called-off","data":{"card":"c3","branch":"a <b> & c d�"}}
-  sessions.json 1881098ff5851a423be3ac3f661fd8614ea0c3bc6ad4a2a8c731e5c06b48f05d
+  sessions.json 810206866be125a65044abfdcb47678fac62136446d4745072f1e0d8c6fd96ea
 {"v":3,"seq":60,"at":"2026-12-25T11:01:00Z","session":"s2","action":"land.called-off","data":{}}
   refused: session s2 is not landing
 {"v":3,"seq":61,"at":"2026-12-25T11:02:00Z","session":"s2","action":"session.close-left","data":{}}
   refused: session s2 is not landing
 {"v":3,"seq":62,"at":"2026-12-25T11:04:00Z","session":"s2","action":"land.failed","data":{}}
-  sessions.json 436b553b37658567370fdeafd5b1dc80c352ed39de3821f03441055ca3d53561
+  sessions.json 106e8e2c00c28607e1f595bedaf1a7e5dd163f359fc4f67c42195789b07eac60
 {"v":3,"seq":63,"at":"2026-12-25T11:06:00Z","session":"s2","action":"session.docket-off","data":{}}
-  sessions.json ddb2fdd4b522ac1d34a4b22ddffa190fa0bbe6245c3925edfe3326adeeffcb9e
+  sessions.json 6f85db2ea22dabfe48db870e8cf62643f1b2a0608d90bffaed842652f29df21f
 {"v":3,"seq":64,"at":"2026-12-25T11:08:00Z","session":"s2","action":"session.ended","data":{}}
-  sessions.json e72896a55a7aed69b07a25e5cc0e9affadaa2cd6b93811a774b97197ac4d60cb
+  sessions.json ac5f1d9f163d14d3818c1f93a0ff71fcdacba8ba35887c36b709793169978e62
 {"v":3,"seq":65,"at":"2026-12-25T11:10:00Z","session":"p1","action":"session.removed","data":{"change":"k15","session":"s1","cards":["c1"]}}
   answers.json 5c8d426a895f5739922edae1b1442f1fe56df302d3699cea38c2713008c60429
   resends.json 3f1d8c6a1dc9929816942b19863c70dd9b4fe33ad1971675fa442d4d9c77e8ce
-  sessions.json b73678624c5a57ed4e984e4ba00a14e58ab6a47cd4796cfedd86035f45d571b2
+  sessions.json e1fa98cec4d3760c6ee5691251ee8a76fd1a9cc576f3991a7796d6c2bf1895e8
 {"v":3,"seq":66,"at":"2026-12-25T11:11:00Z","session":"p1","action":"session.removed","data":{"session":""}}
   answers.json ff5878866d2f31f2fe0f2f69ea9f1b95a8eaceac995705197bce4334121924f4
-  sessions.json 7766c697bd7df0d78730adbb44e1e0a9d790a6c89de7d8216c26914f95ae16ad
+  sessions.json 7e73d8273d772d9d3dd5bc70624c8380f744b09d386898652d9c361f3493e6dc
 {"v":3,"seq":67,"at":"2026-12-25T11:12:00Z","session":"s1","action":"session.left","data":{"removed":true}}
-  sessions.json 638bc9229744404850f58946568d1a549dc3862a66c9356a79586d1686312e2d
+  sessions.json e7a6b6b500a1d589a8ba7e2cf44f3b60380b0bb41a74585cd7920cb16efd3af4
 {"v":3,"seq":68,"at":"2026-12-25T11:13:00Z","session":"s1","action":"session.left","data":{}}
-  sessions.json d75fb9ba53b7a20e1a42d897744a75cc40df031fc2000cbd70c4c7d6f6237580
+  sessions.json 60b080dd6aff4ceb4f07f6d809265b4be6e4694abe13075b174c78f48fb66c92
 {"v":3,"seq":69,"at":"2026-12-25T11:14:00Z","session":"p1","action":"report.filed","data":{"change":"k16","id":"r1","text":"a <b> & c d�","build":"a <b> & c d�","pageCommit":"a <b> & c d�","attachments":["a <b> & c d�"],"page":"folder","model":{"b":"<x> & y","a":[1.50," "]},"messages":{"b":"<x> & y","a":[1.50," "]},"scroll":{"b":"<x> & y","a":[1.50," "]}}}
   reports.json 48d556320a2ccfc81d9a16a9f6f2a7321ffed0f0e050a3d70efba88b6d34fc57
   resends.json 9f82ab324905575a1e58d7e81c77a01f5e89b0cacff1d593502ff3455febe99d
@@ -179,7 +179,7 @@
 {"v":3,"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"change":"k17","id":"f1","project":"/work/<shop>","name":"a <b> & c d�","title":"a <b> & c d�","text":"a <b> & c d�"}}
   feed.json 4bdf1f8276752bda2377c706aba5fb54062b9429644a074b19fc52520708527e
   resends.json 1708516b8b0dbfd4b87a58c9d43318932589b6faa479cbe395d5d575a8af9638
-  sessions.json 92a214e571b164eb72ce733f02bfdc5c0d902a9f4ccaeb7e295c87ae620a5006
+  sessions.json eb4556060adb05f9aac10a986aef2c2770423ddeb8f82976dcc8225857c1e451
 {"v":3,"seq":78,"at":"2026-12-25T11:23:00Z","session":"s3","action":"feed.posted","data":{"id":"","project":"","name":"","title":"","text":""}}
   refused: entry id is empty
 {"v":3,"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"change":"k18","id":"f1"}}
@@ -200,9 +200,9 @@
 {"v":3,"seq":86,"at":"2026-12-25T11:31:00Z","session":"docket","action":"status","data":{"unit":""}}
   units.json 02d1d3da8a3083168a800e88132d9f6618d81563467a1722193d773dcc15c12c
 {"v":3,"seq":87,"at":"2026-12-25T11:32:00Z","session":"","action":"project.known","data":{"dir":"/work/<blog>"}}
-  sessions.json a1c234dcb63e9d727be65c4431b2d6a12104ecff744fa553c3978bb8833b2ede
+  sessions.json 3408d6012f71905589222e189882a1788ff3cb07e0de1ed6b392cc051cbd2a54
 {"v":3,"seq":88,"at":"2026-12-25T11:33:00Z","session":"","action":"project.known","data":{"dir":""}}
-  sessions.json 42ae6887eb78728994a5253662fa1bc57f5fe1dfac0fb7bf7e8e038cdbd167f8
+  sessions.json 3697b468ee4810f69d3e5d933f8815796ddff94a6d9f5e9a22bcff92014f95c6
 {"v":3,"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"bead.prioritized","data":{"change":"k19","id":"dk-2","project":"a <b> & c d�","priority":1}}
   resends.json 1dc1d83d190e491e03574ce2a6f21243a45b9b90bffb46b438a33a2f65ca6bbe
 {"v":3,"seq":90,"at":"2026-12-25T11:35:00Z","session":"p1","action":"bead.prioritized","data":{"id":"","project":"","priority":0}}
@@ -289,6 +289,6 @@ notifications.json {"format":3,"seq":10,"state":{"private":"a <b> & c d�","D
 reports.json {"format":4,"seq":76,"state":{"Last":1,"Open":{},"InBead":{"":{"Bead":""},"r9":{"At":"2026-12-20T09:30:00.000001Z","Text":"a <b> & c d�","Files":["a <b> & c d�"],"Bead":"dk-abd"}},"Recovered":false}}
 resends.json {"format":3,"seq":115,"state":{"This":{"k10":{"seq":4,"at":"2026-12-25T10:02:00Z","session":"p1","action":"notifications.on","data":{}},"k11":{"seq":28,"at":"2026-12-25T10:26:00Z","session":"p1","action":"session.started","data":{"token":"dk-1","window":"window:w1"}},"k12":{"seq":34,"at":"2026-12-25T10:32:00Z","session":"p1","action":"session.renamed","data":{}},"k13":{"seq":38,"at":"2026-12-25T10:36:00Z","session":"p1","action":"session.messaged","data":{"batch":"b2"}},"k14":{"seq":53,"at":"2026-12-25T10:54:00Z","session":"p1","action":"session.closed","data":{"window":"window:w1"}},"k15":{"seq":65,"at":"2026-12-25T11:10:00Z","session":"p1","action":"session.removed","data":{"cards":["c1"]}},"k16":{"seq":69,"at":"2026-12-25T11:14:00Z","session":"p1","action":"report.filed","data":{"id":"r1"}},"k17":{"seq":77,"at":"2026-12-25T11:22:00Z","session":"s3","action":"feed.posted","data":{"id":"f1"}},"k18":{"seq":79,"at":"2026-12-25T11:24:00Z","session":"p1","action":"feed.read","data":{"id":"f1"}},"k19":{"seq":89,"at":"2026-12-25T11:34:00Z","session":"p1","action":"bead.prioritized","data":{"id":"dk-2"}},"k2":{"seq":6,"at":"2026-12-25T10:04:00Z","session":"p1","action":"notifications.on","data":{}},"k20":{"seq":91,"at":"2026-12-25T11:36:00Z","session":"p1","action":"scheduler.switched","data":{}},"k21":{"seq":93,"at":"2026-12-25T11:38:00Z","session":"p1","action":"scheduler.slots","data":{}},"k22":{"seq":109,"at":"2026-12-25T11:54:00Z","session":"s4","action":"merge.requested","data":{}},"k23":{"seq":115,"at":"2026-12-25T12:00:00Z","session":"s4","action":"merge.requested","data":{}},"k3":{"seq":8,"at":"2026-12-25T10:06:00Z","session":"p1","action":"notifications.off","data":{}},"k4":{"seq":12,"at":"2026-12-25T10:10:00Z","session":"s1","action":"asks.posted","data":{"asks":[{"id":"c1"},{"id":"c2"}]}},"k5":{"seq":14,"at":"2026-12-25T10:12:00Z","session":"p1","action":"card.answered","data":{"card":"c1"}},"k6":{"seq":16,"at":"2026-12-25T10:14:00Z","session":"p1","action":"card.later","data":{"card":"c2"}},"k7":{"seq":18,"at":"2026-12-25T10:16:00Z","session":"p1","action":"card.undone","data":{"card":"c2"}},"k8":{"seq":20,"at":"2026-12-25T10:18:00Z","session":"p1","action":"session.sent","data":{"batch":"b1"}},"k9":{"seq":24,"at":"2026-12-25T10:22:00Z","session":"s1","action":"cards.withdrawn","data":{"cards":["c2"]}}},"Last":{}}}
 scheduler.json {"format":5,"seq":106,"state":{"On":false,"Slots":0,"Started":[],"Stories":["dk-2"],"Runs":[]}}
-sessions.json {"format":7,"seq":88,"state":{"LastCard":2,"Board":[{"ID":"s2","Project":"/work/<shop>","Threads":[],"FirstAsk":"","Tab":"dk-1","FirstPrompt":"a <b> & c d�","Linked":30,"Land":{"Requested":40,"Typed":0,"TypedAt":"2026-12-25T10:40:00Z","Note":"landing called off: a <b> & c d� is to land first","Asked":true,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":true,"Over":true,"Failed":true,"CloseFailed":true,"Written":false,"Left":false},"Ended":true,"ReplacedTab":"","Changed":64,"Removed":0,"LastStopped":64}],"States":{},"Names":{"s2":{"Name":"a <b> & c d�","Changed":34,"At":"2026-12-25T10:32:00Z","Change":"k12","Unsettled":false}},"Stated":[{"ID":"p1","Project":"","Unflagged":0,"Removed":0,"Closed":true},{"ID":"","Project":"","Unflagged":0,"Removed":66,"Closed":false}],"Off":{"s2":true},"EndedAt":{"s2":64},"Tabs":{"dk-1":{"Started":{"change":"k11","token":"dk-1","window":"window:w1","project":"a <b> & c d�","dir":"/work/<shop>","mode":"auto","prompt":"a <b> & c d�","withoutDirenv":true},"Unused":false}},"Folders":["/work/<shop>","/work/<blog>"],"LeftRemoved":{"s1":true}}}
+sessions.json {"format":8,"seq":88,"state":{"LastCard":2,"Board":[{"ID":"s2","Project":"/work/<shop>","Threads":[],"FirstAsk":"","Tab":"dk-1","FirstPrompt":"a <b> & c d�","Linked":30,"Land":{"Requested":40,"Typed":0,"TypedAt":"2026-12-25T10:40:00Z","Note":"landing called off: a <b> & c d� is to land first","Asked":true,"Pasted":"","HandOff":"","Opening":"","Next":"","Closed":true,"Over":true,"Failed":true,"CloseFailed":true,"Written":false,"Left":false},"Ended":true,"ReplacedTab":"","Changed":64,"Removed":0,"LastStopped":64}],"States":{},"Names":{"s2":{"Name":"a <b> & c d�","Changed":34,"At":"2026-12-25T10:32:00Z","Change":"k12","Unsettled":false}},"Stated":[{"ID":"p1","Project":"","Unflagged":0,"Removed":0,"Closed":true},{"ID":"","Project":"","Unflagged":0,"Removed":66,"Closed":false}],"Off":{"s2":true},"EndedAt":{"s2":64},"Tabs":{"dk-1":{"Started":{"change":"k11","token":"dk-1","window":"window:w1","project":"a <b> & c d�","dir":"/work/<shop>","mode":"auto","model":"a <b> & c d�","prompt":"a <b> & c d�","withoutDirenv":true},"Unused":false}},"Folders":["/work/<shop>","/work/<blog>"],"LeftRemoved":{"s1":true}}}
 transcripts.json {"format":3,"seq":125,"state":{"Projects":{"/work/<shop>":{"Sessions":{"s1":{"a1":{"id":"a1","session":"s1","bead":"dk-4","role":"a <b> & c d�","description":"a <b> & c d�","startedAt":"2026-12-20T09:30:00.000001Z","endedAt":"2026-12-20T09:30:00.000001Z","turns":1,"workingMinutes":2,"size":3,"days":[{"day":"2026-12-20","newInput":1,"writtenInput":2,"cachedInput":3,"output":4}],"purpose":"build"}}}}}}}
 units.json {"format":3,"seq":108,"state":{"Statuses":{}}}

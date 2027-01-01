@@ -94,7 +94,7 @@ postOf page change project firstPrompt =
     { method = "POST"
     , url = "/api/sessions/start"
     , headers = [ ( "Docket-Change", change ), ( "Docket-Page", page ) ]
-    , body = Just (Ok (Dict.fromList [ ( "project", project ), ( "mode", "auto" ), ( "prompt", firstPrompt ) ]))
+    , body = Just (Ok (Dict.fromList [ ( "project", project ), ( "mode", "auto" ), ( "model", "sonnet" ), ( "prompt", firstPrompt ) ]))
     }
 
 
@@ -347,7 +347,7 @@ type alias Post =
 
 body : String -> Result Decode.Error (Dict String String)
 body firstPrompt =
-    Ok (Dict.fromList [ ( "project", "docket" ), ( "mode", "auto" ), ( "prompt", firstPrompt ) ])
+    Ok (Dict.fromList [ ( "project", "docket" ), ( "mode", "auto" ), ( "model", "sonnet" ), ( "prompt", firstPrompt ) ])
 
 
 startPost : String -> String -> String -> Post

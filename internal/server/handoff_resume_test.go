@@ -93,8 +93,8 @@ func TestServer_a_resumed_restart_records_the_tab_under_the_tab_label_logged_bef
 
 			started := slices.DeleteFunc(e.newLines(lines), func(l loggedLine) bool { return l.Action != "session.started" })
 			require.Equal(t, []loggedLine{{"claude-1", "session.started", map[string]any{"token": tabLabel, "window": "window:w2",
-				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "prompt": restartPrompt}}}, started, "the new tab")
-			require.Equal(t, windowArgs(tabLabel, filepath.Join(e.workspace, "docket"), "auto", restartPrompt), e.lastWindowNew(), "the last tab rex was asked to open")
+				"project": "docket", "dir": filepath.Join(e.workspace, "docket"), "mode": "auto", "model": "sonnet", "prompt": restartPrompt}}}, started, "the new tab")
+			require.Equal(t, windowArgs(tabLabel, filepath.Join(e.workspace, "docket"), "auto", "sonnet", restartPrompt), e.lastWindowNew(), "the last tab rex was asked to open")
 		})
 	}
 }

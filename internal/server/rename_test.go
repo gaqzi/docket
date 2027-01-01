@@ -568,7 +568,7 @@ func TestServer_the_session_that_takes_over_is_started_with_the_name(t *testing.
 
 			e.replaced(logDir)
 
-			want := namedArgs(windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", restartPrompt), tt.want)
+			want := namedArgs(windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "sonnet", restartPrompt), tt.want)
 			require.Equal(t, want, e.lastWindowNew(), "the new tab, labelled by its tab label")
 		})
 	}
@@ -598,7 +598,7 @@ func TestServer_the_session_that_takes_over_one_named_by_its_tab_label_is_called
 
 			e.replaced(logDir)
 
-			want := windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", restartPrompt)
+			want := windowArgs(e.openedTabLabel(), filepath.Join(e.workspace, "docket"), "auto", "sonnet", restartPrompt)
 			require.Equal(t, want, e.lastWindowNew(), "the new tab, its session called by its tab label")
 		})
 	}

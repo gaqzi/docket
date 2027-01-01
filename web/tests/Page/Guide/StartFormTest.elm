@@ -100,6 +100,19 @@ suite =
                 )
                 [ "start form", "start form, not sent yet", "start form, refused", "start form, no projects", "start form, earlier start refused" ]
             )
+        , describe "a start form sample has the model dropdown, with Sonnet chosen"
+            (List.map
+                (\caption ->
+                    test caption <|
+                        \_ ->
+                            shown
+                                |> byCaption caption
+                                |> Query.find [ tag "label", containing [ exactText "Model" ] ]
+                                |> Query.find [ tag "option", attribute (Html.Attributes.selected True) ]
+                                |> Query.has [ exactText "Sonnet" ]
+                )
+                startForms
+            )
         , test "the start form sample holds the first prompt and nothing disabled, marked or refused" <|
             \_ ->
                 shown

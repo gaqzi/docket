@@ -155,11 +155,11 @@ selectionStored =
                 )
                 [ ( "on ticked beads"
                   , selected
-                  , [ ( "project", [ "alpha" ] ), ( "mode", [ "auto" ] ), ( "prompt", [ prompt ] ), ( "beads", [ "al-1", "al-2" ] ) ]
+                  , [ ( "project", [ "alpha" ] ), ( "mode", [ "auto" ] ), ( "model", [ "sonnet" ] ), ( "prompt", [ prompt ] ), ( "beads", [ "al-1", "al-2" ] ) ]
                   )
                 , ( "plain"
                   , filled
-                  , [ ( "project", [ "docket" ] ), ( "mode", [ "auto" ] ), ( "prompt", [ prompt ] ) ]
+                  , [ ( "project", [ "docket" ] ), ( "mode", [ "auto" ] ), ( "model", [ "sonnet" ] ), ( "prompt", [ prompt ] ) ]
                   )
                 ]
             )

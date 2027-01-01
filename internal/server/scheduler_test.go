@@ -458,7 +458,7 @@ func TestScheduler_switched_on_opens_a_tab_for_the_top_ready_epic_at_once_and_lo
 	require.Len(t, asked, 1, "expected rex asked for one tab")
 	tabLabel := after(asked[0], "docket")
 	require.Regexp(t, tabLabelPattern, tabLabel, "expected the tab labelled with a tab label")
-	require.Equal(t, windowArgs(tabLabel, e.alpha, "bypassPermissions", promptFor("al-e")), asked[0], "expected al-e's tab")
+	require.Equal(t, windowArgs(tabLabel, e.alpha, "bypassPermissions", "", promptFor("al-e")), asked[0], "expected al-e's tab")
 	require.Equal(t, []loggedLine{
 		{"scheduler", "session.started", map[string]any{"token": tabLabel, "window": "window:w1", "project": "alpha", "dir": e.alpha, "mode": "bypassPermissions", "prompt": promptFor("al-e")}},
 		{"scheduler", "scheduler.started", map[string]any{"epic": "al-e", "title": "Phone app", "project": e.alpha, "token": tabLabel, "window": "window:w1"}},

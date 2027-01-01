@@ -79,7 +79,7 @@ func (s Steps) openSuccessor(ctx context.Context, l InProgress) (string, error) 
 		return "", s.failRestart(l, err)
 	}
 	old := l.Started
-	start := logline.Started{TabLabel: tabLabel, Tab: tab, Project: old.Project, Dir: old.Dir, Mode: old.Mode,
+	start := logline.Started{TabLabel: tabLabel, Tab: tab, Project: old.Project, Dir: old.Dir, Mode: old.Mode, Model: old.Model,
 		Prompt: SuccessorPrompt(old.Prompt, l.HandOff, HandOffPath(s.LogDir, l.Session), s.Ending(old.TabLabel))}
 	if start.Tab == "" {
 		if off, err := s.announceOpening(l, tabLabel); off || err != nil {

@@ -4,6 +4,7 @@ module Sessions.PresetTest exposing (suite)
 -}
 
 import Expect
+import Html.Attributes
 import Main
 import Page.Page as Page
 import Sessions.StartFixtures exposing (body, choices, filled, form, formTick, frozen, listed, listing, selected, start, starts, tickDirenv, valued)
@@ -11,7 +12,7 @@ import Sessions.StartForm as StartForm
 import Test exposing (Test, describe, test)
 import Test.Html.Event as Event
 import Test.Html.Query as Query
-import Test.Html.Selector exposing (checked, containing, disabled, exactText, id, tag)
+import Test.Html.Selector exposing (attribute, checked, class, containing, disabled, exactText, id, tag)
 import TestPage exposing (apply)
 
 
@@ -33,7 +34,7 @@ suite =
                     |> form
                     |> Query.children []
                     |> Expect.all
-                        [ Query.index 2
+                        [ Query.index 3
                             >> Expect.all
                                 [ Query.has [ tag "label", containing [ exactText "Preset" ] ]
                                 , Query.find [ tag "select" ]
@@ -46,27 +47,27 @@ suite =
                                                 ]
                                         ]
                                 ]
-                        , Query.index 3 >> Query.has [ id "start-prompt" ]
+                        , Query.index 4 >> Query.has [ id "start-prompt" ]
                         ]
         , test "a pick in the dropdown picks that preset" <|
             \_ ->
                 apply [ opened, listed ] start
                     |> form
-                    |> Query.find [ tag "select" ]
+                    |> dropdown
                     |> Event.simulate (Event.input "Review reports")
                     |> Event.expect picked
         , test "cannot be picked while a start waits" <|
             \_ ->
                 apply [ Page.StartFormMsg StartForm.StartSubmitted ] filled
                     |> form
-                    |> Query.find [ tag "select" ]
+                    |> dropdown
                     |> Query.has [ disabled True ]
         , test "is not offered on the form opened on ticked beads" <|
             \_ ->
                 selected
                     |> form
                     |> Expect.all
-                        [ Query.findAll [ tag "select" ] >> Query.count (Expect.equal 0)
+                        [ Query.findAll [ class "preset" ] >> Query.count (Expect.equal 0)
                         , Query.hasNot [ exactText "Preset" ]
                         ]
         , test "picking one starts nothing" <|
@@ -77,6 +78,13 @@ suite =
             \_ ->
                 apply [ tickDirenv, picked ] filled
                     |> formTick True
+        , test "leaves the model as it was picked" <|
+            \_ ->
+                apply [ opened, listed, Page.StartFormMsg (StartForm.StartModelPicked "opus"), picked ] start
+                    |> form
+                    |> Query.find [ id "start-model" ]
+                    |> Query.find [ tag "option", attribute (Html.Attributes.selected True) ]
+                    |> Query.has [ valued "opus" ]
         , test "leaves the mode as it was picked" <|
             \_ ->
                 apply [ opened, listed, Page.StartFormMsg (StartForm.StartModePicked "bypassPermissions"), picked ] start
@@ -125,6 +133,13 @@ suite =
                 apply [ opened, listed, typed "Only r12.", picked, picked ] start
                     |> holds (reviewPrompt ++ "\n\nOnly r12.")
         ]
+
+
+{-| The dropdown Preset of the form.
+-}
+dropdown : Query.Single msg -> Query.Single msg
+dropdown =
+    Query.find [ class "preset" ] >> Query.find [ tag "select" ]
 
 
 opened : Page.Msg

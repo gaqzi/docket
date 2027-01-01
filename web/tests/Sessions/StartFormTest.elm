@@ -580,7 +580,7 @@ pickLanded =
 -}
 sentBody : String -> String -> String -> Maybe (Result Decode.Error (Dict String String))
 sentBody project mode firstPrompt =
-    Just (Ok (Dict.fromList [ ( "project", project ), ( "mode", mode ), ( "prompt", firstPrompt ) ]))
+    Just (Ok (Dict.fromList [ ( "project", project ), ( "mode", mode ), ( "model", "sonnet" ), ( "prompt", firstPrompt ) ]))
 
 
 {-| The waits and sends that follow each of this many failed attempts.
@@ -728,12 +728,12 @@ withoutDirenv =
                         \_ ->
                             form model
                                 |> Expect.all
-                                    [ Query.children [] >> Query.index 3 >> Query.has [ id "start-prompt" ]
+                                    [ Query.children [] >> Query.index 4 >> Query.has [ id "start-prompt" ]
                                     , Query.children []
-                                        >> Query.index 4
+                                        >> Query.index 5
                                         >> Query.find [ tag "button" ]
                                         >> Query.has [ id "start-advanced", containing [ exactText "Advanced" ], attribute (Html.Attributes.attribute "aria-expanded" "false") ]
-                                    , Query.children [] >> Query.index 5 >> Query.has [ id "start-submit" ]
+                                    , Query.children [] >> Query.index 6 >> Query.has [ id "start-submit" ]
                                     , Query.hasNot [ text "Start without direnv" ]
                                     , Query.findAll [ tag "input", attribute (Html.Attributes.type_ "checkbox") ] >> Query.count (Expect.equal 0)
                                     ]

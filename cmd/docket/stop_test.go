@@ -35,6 +35,10 @@ import (
 	"docket/internal/testsetup"
 )
 
+// The binary's cost look at start asks bd and git about each project docket
+// knows by then, which after a slow start includes the one a test has just
+// posted an ask of. So a stand-in that records its process id records only the
+// call its test is about, and answers the others at once.
 const (
 	// hungUpdateBd also starts a child in its own process group.
 	hungUpdateBd = `#!/bin/sh
@@ -46,6 +50,7 @@ echo $$ >> 'RUNS'
 exec sleep 30
 `
 	hungLookupBd = `#!/bin/sh
+if [ "$1" != config ]; then echo '[]'; exit 0; fi
 echo $$ >> 'RUNS'
 exec sleep 30
 `
@@ -56,13 +61,21 @@ if [ "$1" != update ]; then echo '[]'; exit 0; fi
 echo $$ >> 'RUNS'
 exec sleep 1
 `
-	// heldOutput, as bd or as git, leaves a child in a process group of its own
-	// holding its output, so a run of it returns a second after it was ended.
-	heldOutput = `#!/bin/sh
-bash -c 'set -m; sleep 30 & echo $! >> "$0"; wait' 'CHILDREN' &
+	// heldOutput leaves a child in a process group of its own holding its output,
+	// so a run of it returns a second after it was ended.
+	heldOutput = `bash -c 'set -m; sleep 30 & echo $! >> "$0"; wait' 'CHILDREN' &
 echo $$ >> 'RUNS'
 exec sleep 30
 `
+	// heldOutputBd is heldOutput at the prefix lookup.
+	heldOutputBd = `#!/bin/sh
+if [ "$1" != config ]; then echo '[]'; exit 0; fi
+` + heldOutput
+	// heldOutputGit is heldOutput at every run but the cost look's, whose folder
+	// it calls no repository.
+	heldOutputGit = `#!/bin/sh
+case "$*" in *--git-common-dir) echo 'fatal: not a git repository' >&2; exit 128 ;; esac
+` + heldOutput
 )
 
 // groupDocket is the binary, leading a process group of its own.
@@ -462,10 +475,10 @@ func TestDocket_at_a_stop_signal_cuts_a_request_still_in_flight_after_5_seconds(
 // from exiting until then.
 func TestDocket_at_SIGTERM_leaves_no_line_for_a_file_request_it_cut_that_ends_before_the_exit(t *testing.T) {
 	t.Parallel()
-	d := startGroupDocket(t, heldOutput)
+	d := startGroupDocket(t, heldOutputBd)
 	bin, project := filepath.Dir(d.runs), t.TempDir()
 	gits, gitChildren := filepath.Join(bin, "gits"), filepath.Join(bin, "git-children")
-	git := strings.NewReplacer("RUNS", gits, "CHILDREN", gitChildren).Replace(heldOutput)
+	git := strings.NewReplacer("RUNS", gits, "CHILDREN", gitChildren).Replace(heldOutputGit)
 	testsetup.WriteScript(t, filepath.Join(bin, "git"), git)
 	t.Cleanup(func() { killRecorded(t, gits, gitChildren) })
 	require.NoError(t, os.WriteFile(filepath.Join(project, "notes.txt"), []byte("notes"), 0o644), "expected to write the file")

@@ -24,7 +24,9 @@ import (
 func TestRun_on_cancel_ends_a_bd_lookup_that_never_answers_before_it_returns(t *testing.T) {
 	bin, project := t.TempDir(), t.TempDir()
 	runs := filepath.Join(bin, "runs")
-	script := "#!/bin/sh\necho $$ >> '" + runs + "'\nexec sleep 30\n"
+	// Only the prefix lookup is held and recorded: the cost look at start asks bd
+	// for the project's beads too, when it comes after the ask.
+	script := "#!/bin/sh\nif [ \"$1\" != config ]; then echo '[]'; exit 0; fi\necho $$ >> '" + runs + "'\nexec sleep 30\n"
 	testsetup.WriteScript(t, filepath.Join(bin, "bd"), script)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	r := start(t, loopbackOnly, "-listen", "127.0.0.1", "-port", "0", "-sessions", t.TempDir())

@@ -176,6 +176,48 @@ func TestRound_opens_one_of_two_loaded_runs_when_one_slot_is_free(t *testing.T) 
 	require.Equal(t, []string{"opened tab-dk-5"}, m.done(), "expected the first of them opened")
 }
 
+func TestRound_opens_a_loaded_run_behind_a_bead_that_has_no_slot(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round, loads := m.loadingRound()
+	// The run of dk-2 holds one slot, so the load takes the other.
+	round.UnsetSlots = 2
+	ready := []scheduler.Bead{readyBead("dk-6")}
+	round.Beads = func(context.Context) ([]scheduler.Bead, []string, error) { return ready, nil, nil }
+	round.Run(t.Context(), minute(10))
+	m.done()
+
+	// dk-5 is ahead of dk-6 from here on.
+	ready = []scheduler.Bead{readyBead("dk-5"), readyBead("dk-6")}
+	loads.end("tab-dk-6", nil)
+	round.Run(t.Context(), minute(11))
+
+	require.Equal(t, []string{"opened tab-dk-6"}, m.done(), "expected the run that held its slot opened")
+}
+
+func TestRound_gives_the_slot_of_a_refused_start_to_the_first_bead_passed_over_in_the_same_round(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round, loads := m.loadingRound()
+	// The run of dk-2 holds one slot, so the load takes the other.
+	round.UnsetSlots = 2
+	ready := []scheduler.Bead{readyBead("dk-6")}
+	round.Beads = func(context.Context) ([]scheduler.Bead, []string, error) { return ready, nil, nil }
+	open := round.Open
+	round.Open = func(ctx context.Context, start logline.Started, earlier string) (logline.Started, error) {
+		started, err := open(ctx, start, earlier)
+		return started, errors.Join(err, errors.New("no window"))
+	}
+	round.Run(t.Context(), minute(10))
+	m.done()
+
+	ready = []scheduler.Bead{readyBead("dk-5"), readyBead("dk-6"), readyBead("dk-7")}
+	loads.end("tab-dk-6", nil)
+	round.Run(t.Context(), minute(11))
+
+	require.Equal(t, []string{"opened tab-dk-6", "loading tab-dk-5"}, m.done(), "expected dk-5, not dk-7, given the slot dk-6 left")
+}
+
 func TestRound_ShownNext_is_not_a_loaded_bead_that_has_been_started(t *testing.T) {
 	m := newMadeUp(t)
 	m.switchOn()

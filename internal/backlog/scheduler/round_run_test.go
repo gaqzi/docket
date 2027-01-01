@@ -340,6 +340,63 @@ func TestRound_Run_opens_no_further_tab_once_the_number_of_slots_is_lowered_duri
 	require.Equal(t, []string{"opened tab-dk-5"}, m.opened(), "expected only the tab being opened as the number was lowered")
 }
 
+// atTheTurnOf calls then each time the round asks whether the bead is taken,
+// which it does as a pass over the candidates reaches it.
+func atTheTurnOf(round *scheduler.Round, bead string, then func()) {
+	look := round.Look
+	round.Look = func(f func(scheduler.Held)) {
+		look(func(held scheduler.Held) {
+			taken := held.Taken
+			held.Taken = func(project, asked string) bool {
+				if asked == bead {
+					then()
+				}
+				return taken(project, asked)
+			}
+			f(held)
+		})
+	}
+}
+
+func TestRound_Run_keeps_a_slot_added_during_it_for_the_bead_it_has_passed_over(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	// The run of dk-2 holds the one slot.
+	m.apply(slotsSet(3, "1"))
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, nil)
+	round.Cores = 16
+	// The tab of a run the first round starts is open at the second.
+	round.Tabs = func(context.Context) ([]string, error) { return []string{"window:w1", "window:w2"}, nil }
+	atTheTurnOf(round, "dk-6", func() { m.apply(slotsSet(m.set.Seq()+1, "2")) })
+
+	round.Run(t.Context(), minute(10))
+	round.Run(t.Context(), minute(11))
+
+	require.Equal(t, []string{"opened tab-dk-5"}, m.opened(), "expected the added slot to go to dk-5")
+}
+
+// dk-5 is passed over at its turn to start, not as the walk reaches it.
+func TestRound_Run_keeps_a_slot_added_during_it_for_a_bead_that_lost_its_own_before_its_turn(t *testing.T) {
+	m := newMadeUp(t)
+	m.switchOn()
+	round := m.startingRound([]string{"dk-5", "dk-6"}, nil, nil)
+	round.Cores = 16
+	// The first turn waited for after the look for open tabs is that of the start
+	// of dk-5. The run of dk-2 holds a slot.
+	lowered := false
+	round.StartLock = &turnLock{waiting: func() {
+		if !lowered && slices.Contains(m.did, "looked for tabs by label") {
+			lowered = true
+			m.apply(slotsSet(m.set.Seq()+1, "1"))
+		}
+	}}
+	atTheTurnOf(round, "dk-6", func() { m.apply(slotsSet(m.set.Seq()+1, "2")) })
+
+	round.Run(t.Context(), minute(10))
+
+	require.Empty(t, m.opened(), "expected the added slot left for the next round to give to dk-5")
+}
+
 func TestRound_Run_with_no_slots_opens_no_tab_and_still_ends_and_nudges(t *testing.T) {
 	m := newMadeUp(t)
 	m.flaggedBeside()

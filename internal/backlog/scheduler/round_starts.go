@@ -35,15 +35,23 @@ type failedOpen struct {
 	why string
 }
 
+// errMayNotStart is why startRun opened no tab: the scheduler is off or no slot
+// is free.
+var errMayNotStart = errors.New("the run may not start")
+
 // startRuns starts runs of the candidates, in their order, until no slot is
 // free, and writes to stderr each that cannot start. A run whose environment is
 // still loading takes a slot, and its tab is opened in the round that finds it
-// loaded. A load that ends for a run that may not start by then is dropped. A
-// start that fails can leave its tab open, so the runs of open tabs are logged
-// again, of all the beads, before the next candidate: an open tab takes its
-// slot, and a start that opened none leaves it free. No further run is started
-// when that cannot be done, nor after a start Rex did not answer in time: Rex
-// may still open its tab. It returns why each start that was refused was.
+// loaded. A load that ends for a run that may not start by then is dropped.
+// Once a candidate has found no slot free, those behind it are passed over with
+// it, but for one whose load holds a slot: a slot that a finished run frees, or
+// a higher number adds, during the walk waits for the next round. A start that
+// fails can leave its tab open, so the runs of open tabs are logged again, of
+// all the beads, before the next candidate: an open tab takes its slot, and a
+// start that opened none leaves it free, for the first candidate passed over in
+// the same round. No further run is started when that cannot be done, nor after
+// a start Rex did not answer in time: Rex may still open its tab. It returns why
+// each start that was refused was.
 func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now time.Time, asked bool) (refused map[beadKey]string) {
 	refused = map[beadKey]string{}
 	defer rd.keepLoadingNext(candidates)
@@ -51,6 +59,8 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 	// a round of its own.
 	loaded := rd.endedLoads(ctx)
 	rest := candidates
+	// The candidates that found no slot, in their order.
+	var passedOver []Bead
 	for {
 		next, later, ok := rd.startable(rest)
 		if !ok {
@@ -58,6 +68,14 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 		}
 		rest = later
 		start := rd.Start(next)
+		if _, loading := rd.loading[start.TabLabel]; len(passedOver) > 0 && !loading {
+			passedOver = append(passedOver, next)
+			continue
+		}
+		if !rd.mayStart(ctx, start.TabLabel) {
+			passedOver = append(passedOver, next)
+			continue
+		}
 		if !rd.readyToOpen(ctx, next, start, now, asked) {
 			continue
 		}
@@ -66,6 +84,10 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 		rd.dropLoad(start.TabLabel)
 		if errors.Is(err, rd.Stopping) {
 			return refused
+		}
+		if errors.Is(err, errMayNotStart) {
+			passedOver = append(passedOver, next)
+			continue
 		}
 		if err == nil {
 			continue
@@ -77,7 +99,10 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 		refused[beadKey{next.Project, next.Bead.ID}] = why
 		rd.keepRefusal(beadKey{next.Project, next.Bead.ID}, why)
 		rd.reportStartFailure(next, err)
-		if rd.logOpenedRunsOrReport(ctx, beads, later) != nil || errors.Is(err, context.DeadlineExceeded) {
+		// The slot this start leaves, if it opened no tab, is for the first passed
+		// over. None of them has been tried, so no start is refused twice.
+		rest, passedOver = append(passedOver, rest...), nil
+		if rd.logOpenedRunsOrReport(ctx, beads, rest) != nil || errors.Is(err, context.DeadlineExceeded) {
 			return refused
 		}
 	}
@@ -90,13 +115,13 @@ func (rd *Round) startRuns(ctx context.Context, beads, candidates []Bead, now ti
 }
 
 // readyToOpen reports whether the tab of the run of b, which start is the start
-// of, can be opened now: a slot is free for it and its environment has loaded.
-// It begins the load when there is a slot and none is held, but of a run that
-// waits out a delay at now only when asked.
+// of, can be opened now, the caller having found a slot free for it: its
+// environment has loaded. It begins the load when none is held, but of a run
+// that waits out a delay at now only when asked.
 func (rd *Round) readyToOpen(ctx context.Context, b Bead, start logline.Started, now time.Time, asked bool) bool {
 	key := start.TabLabel
 	_, loading := rd.loading[key]
-	if !rd.mayStart(ctx, key) || !loading && !asked && rd.delayed(key, now) {
+	if !loading && !asked && rd.delayed(key, now) {
 		return false
 	}
 	ended, err := rd.Load(ctx, key, start.Dir)
@@ -402,14 +427,14 @@ func (rd *Round) logRunsOfTabs(held Held, beads []Bead, tabs map[string]string) 
 }
 
 // startRun opens the tab of a run of the bead and logs its start, unless the
-// scheduler is off or no slot is free by the time its turn comes. The caller has
-// found that Rex has no tab for the run. It fails with the error of RefuseStep
-// once the server is stopping.
+// scheduler is off or no slot is free by the time its turn comes, when it fails
+// with errMayNotStart. The caller has found that Rex has no tab for the run. It
+// fails with the error of RefuseStep once the server is stopping.
 func (rd *Round) startRun(ctx context.Context, b Bead, start logline.Started) error {
 	rd.StartLock.Lock()
 	defer rd.StartLock.Unlock()
 	if !rd.mayStart(ctx, start.TabLabel) {
-		return nil
+		return errMayNotStart
 	}
 	ctx, cancel := rd.Limited(ctx, "a start")
 	defer cancel()
